@@ -7,7 +7,7 @@ import { logger } from '../utils/logger';
 import type { Game } from '../db/schema';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
-import { platformScoreAdjustment } from '../utils/releasePlatform';
+import { categoriesOverlap, platformScoreAdjustment } from '../utils/releasePlatform';
 import { jobRegistry } from './JobRegistry';
 
 /**
@@ -120,6 +120,12 @@ export class RssSync {
         wantedGames.map((g) => g.platform),
       );
 
+      // Resolve each game's categories once per run (used to reject releases from other platforms)
+      const gameCategories = new Map<number, number[]>();
+      for (const game of wantedGames) {
+        gameCategories.set(game.id, await settingsService.getProwlarrCategoriesForPlatform(game.platform));
+      }
+
       // Fetch RSS releases from Prowlarr
       const releases = await prowlarrClient.getRssReleases({
         categories,
@@ -145,7 +151,7 @@ export class RssSync {
         this.markAsProcessed(release.guid);
 
         // Try to match against each wanted game
-        const match = await this.findBestMatch(release, wantedGames);
+        const match = await this.findBestMatch(release, wantedGames, gameCategories);
 
         if (match) {
           matchCount++;
@@ -195,7 +201,8 @@ export class RssSync {
    */
   private async findBestMatch(
     release: ReleaseSearchResult,
-    wantedGames: Game[]
+    wantedGames: Game[],
+    gameCategories: Map<number, number[]>
   ): Promise<{ game: Game; scoredRelease: ScoredRelease } | null> {
     let bestMatch: { game: Game; scoredRelease: ScoredRelease } | null = null;
     let bestScore = 0;
@@ -211,6 +218,13 @@ export class RssSync {
     }
 
     for (const game of wantedGames) {
+      // The RSS feed uses the union of all wanted platforms' categories, so a release
+      // tagged for another platform's categories must not match this game
+      const cats = gameCategories.get(game.id);
+      if (release.categories?.length && cats && !categoriesOverlap(release.categories, cats)) {
+        continue;
+      }
+
       const scoredRelease = await this.scoreReleaseForGame(release, game);
 
       // Only consider matches with positive scores and high confidence
