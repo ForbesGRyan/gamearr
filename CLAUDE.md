@@ -146,7 +146,7 @@ Extended features beyond MVP: Multi-library support, Steam/GOG import, Discord n
 - Game dedupe compares `(igdbId, platformKey(platform))`, so all PC spellings count as one platform. The DB unique constraint is `(igdb_id, platform)`.
 - Platform logic lives in `src/shared/platform.ts` (platformKey/family/label, release-title detection, library match rank, filter), shared by server and web.
 - Platform values are raw IGDB names and are never rewritten.
-- Library routing: downloads go to the library whose platform best matches via `libraryPlatformMatchRank` (exact > key > family/short label).
+- Library routing: downloads go to the library whose platform best matches via `libraryPlatformMatchRank` (exact > key > family name like "PlayStation" or short label). A library for one console never takes a sibling console. With no match, console games go only to a catch-all library (no platform set) or stay unassigned; PC games fall back to the default download library.
 - File paths stored as strings, no validation (assumes valid paths from settings)
 
 ## Common Workflows

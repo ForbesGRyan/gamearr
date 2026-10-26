@@ -67,6 +67,21 @@ describe('LibraryService.getLibraryForGame', () => {
     expect((await libraryService.getLibraryForGame('Nintendo Switch'))?.id).toBe(2);
   });
 
+  test('PS4 game does not go to a PS3 library', async () => {
+    setLibraries([lib({ id: 1, platform: 'PlayStation 3', priority: 9 }), lib({ id: 2, platform: null, priority: 0 })]);
+    expect((await libraryService.getLibraryForGame('PlayStation 4'))?.id).toBe(2);
+  });
+
+  test('console game with no match and no catch-all stays unassigned', async () => {
+    setLibraries([lib({ id: 1, platform: 'PC', priority: 9 }), lib({ id: 2, platform: 'PlayStation 3', priority: 1 })]);
+    expect(await libraryService.getLibraryForGame('PlayStation 4')).toBeUndefined();
+  });
+
+  test('PC game with no match still falls back to default', async () => {
+    setLibraries([lib({ id: 1, platform: 'Nintendo Switch', priority: 9 })]);
+    expect((await libraryService.getLibraryForGame('PC'))?.id).toBe(1);
+  });
+
   test('no platform uses default', async () => {
     setLibraries([lib({ id: 1, platform: 'PC', priority: 1 }), lib({ id: 2, platform: null, priority: 3 })]);
     expect((await libraryService.getLibraryForGame())?.id).toBe(2);

@@ -2,7 +2,7 @@ import { libraryRepository } from '../repositories/LibraryRepository';
 import { settingsService } from './SettingsService';
 import { type Library, type NewLibrary } from '../db/schema';
 import { logger } from '../utils/logger';
-import { libraryPlatformMatchRank } from '../../shared/platform';
+import { libraryPlatformMatchRank, platformKey } from '../../shared/platform';
 import * as fsPromises from 'fs/promises';
 import * as path from 'path';
 
@@ -319,6 +319,18 @@ export class LibraryService {
       if (candidates.length > 0) {
         candidates.sort((a, b) => b.rank - a.rank || b.library.priority - a.library.priority);
         return candidates[0].library;
+      }
+
+      // Console games only fall back to a catch-all library (no platform set),
+      // never to a library dedicated to another platform such as PC
+      if (platformKey(platform) !== 'pc') {
+        const catchAll = all
+          .filter(l => l.downloadEnabled && !l.platform?.trim())
+          .sort((a, b) => b.priority - a.priority)[0];
+        if (!catchAll) {
+          logger.warn(`No library matches platform "${platform}"; leaving game unassigned`);
+        }
+        return catchAll;
       }
     }
 

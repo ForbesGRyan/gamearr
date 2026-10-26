@@ -374,6 +374,7 @@ export class IGDBClient {
     169: 'Xbox Series X|S',
     12: 'Xbox 360',
     130: 'Nintendo Switch',
+    508: 'Nintendo Switch 2',
     41: 'Wii U',
     5: 'Wii',
     37: 'Nintendo 3DS',

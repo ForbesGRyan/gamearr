@@ -40,6 +40,16 @@ describe('passesPlatformAutoGrabGate', () => {
     expect(passesPlatformAutoGrabGate({ title: 'Hades NSW-VENOM', categories: [1000] }, 'Nintendo Switch', [1000]).ok).toBe(true));
   test('PS4-category release needs NSW title for Switch game with generic cats', () =>
     expect(passesPlatformAutoGrabGate({ title: 'Hades-DUPLEX', categories: [1180] }, 'Nintendo Switch', [1000])).toEqual({ ok: false, reason: 'title' }));
+  test('Switch game rejects Switch 2 release', () => {
+    expect(passesPlatformAutoGrabGate({ title: 'Mario Kart World Switch 2-VENOM', categories: [1000] }, 'Nintendo Switch', [1000])).toEqual({ ok: false, reason: 'title' });
+    expect(passesPlatformAutoGrabGate({ title: 'Mario Kart World NSW2-VENOM', categories: [1000] }, 'Nintendo Switch', [1000])).toEqual({ ok: false, reason: 'title' });
+  });
+  test('Switch 2 game accepts Switch 2 release', () => {
+    expect(passesPlatformAutoGrabGate({ title: 'Mario Kart World Switch 2-VENOM', categories: [1000] }, 'Nintendo Switch 2', [1000]).ok).toBe(true);
+    expect(passesPlatformAutoGrabGate({ title: 'Mario Kart World Switch2-VENOM', categories: [1000] }, 'Nintendo Switch 2', [1000]).ok).toBe(true);
+  });
+  test('Switch 2 game rejects Switch release', () =>
+    expect(passesPlatformAutoGrabGate({ title: 'Hades NSW-VENOM', categories: [1000] }, 'Nintendo Switch 2', [1000])).toEqual({ ok: false, reason: 'title' }));
 });
 
 describe('indexerService.shouldAutoGrab wiring', () => {

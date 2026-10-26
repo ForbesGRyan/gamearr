@@ -7,6 +7,7 @@ export const KNOWN_PLATFORMS: readonly string[] = [
   'PC (Microsoft Windows)',
   'Mac',
   'Linux',
+  'Nintendo Switch 2',
   'Nintendo Switch',
   'Wii U',
   'Nintendo 3DS',
@@ -22,6 +23,7 @@ export const KNOWN_PLATFORMS: readonly string[] = [
 const MAX_LABEL_LENGTH = 14;
 
 const SHORT_LABELS: Record<string, string> = {
+  'nintendo switch 2': 'Switch 2',
   'nintendo switch': 'Switch',
   'playstation 4': 'PS4',
   'playstation 5': 'PS5',
@@ -132,10 +134,20 @@ export function pickPreferredPlatform(platforms?: string[]): string | undefined 
   return pc || platforms[0];
 }
 
+// Library platform texts that name a whole family rather than one console
+const FAMILY_LIBRARY_NAMES: Record<string, PlatformFamily> = {
+  playstation: 'playstation',
+  sony: 'playstation',
+  xbox: 'xbox',
+  nintendo: 'nintendo',
+};
+
 /**
  * How well a library's platform text matches a game's platform.
- * 3 exact (case-insensitive), 2 same platformKey, 1 same non-'other' family
- * or the library text is the game's short label, 0 none / empty library platform.
+ * 3 exact (case-insensitive), 2 same platformKey, 1 the library names the game's
+ * family ("PlayStation", "Nintendo") or is the game's short label, 0 none / empty
+ * library platform. A library for one specific console never takes another console
+ * of the same family (a PS4 game does not go to a "PS3" library).
  */
 export function libraryPlatformMatchRank(
   libraryPlatform: string | null | undefined,
@@ -152,8 +164,8 @@ export function libraryPlatformMatchRank(
     if (libKey === 'pc') return isWindowsPcSpelling(lib) && isWindowsPcSpelling(game) ? 2 : 0;
     return 2;
   }
-  const family = platformFamily(lib);
-  if (family !== 'other' && family === platformFamily(game)) return 1;
+  const family = FAMILY_LIBRARY_NAMES[lib];
+  if (family && family === platformFamily(game)) return 1;
   if (platformLabel(gamePlatform).toLowerCase() === lib) return 1;
   return 0;
 }
@@ -175,7 +187,8 @@ export const PLATFORM_INDICATORS: { [key: string]: RegExp[] } = {
   // Xbox
   'Xbox One': [/\bXbox\s*One\b/i, /\bXB1\b/i, /\bXBOX1\b/i],
   'Xbox Series X|S': [/\bXbox\s*Series\b/i, /\bXSX\b/i, /\bXSS\b/i],
-  // Nintendo
+  // Nintendo (Switch 2 before Switch: "Switch 2" also contains the word Switch)
+  'Nintendo Switch 2': [/\bSwitch\s*2\b/i, /\bNSW2\b/i],
   'Nintendo Switch': [/\bSwitch\b/i, /\bNSW\b/i, /\bNintendo\s*Switch\b/i],
 };
 
