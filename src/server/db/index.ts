@@ -4,6 +4,7 @@ import { mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import * as schema from './schema';
 import { logger } from '../utils/logger';
+import { migrateGamesPlatformUnique } from './migrations/gamesPlatformUnique';
 
 // Get data path from environment or use default
 const dataPath = process.env.DATA_PATH || './data';
@@ -65,7 +66,7 @@ function initializeSchema() {
     sqlite.run(`
       CREATE TABLE IF NOT EXISTS games (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        igdb_id INTEGER NOT NULL UNIQUE,
+        igdb_id INTEGER NOT NULL,
         title TEXT NOT NULL,
         slug TEXT,
         year INTEGER,
@@ -98,7 +99,8 @@ function initializeSchema() {
         protondb_tier TEXT,
         protondb_score INTEGER,
         protondb_last_sync INTEGER,
-        added_at INTEGER NOT NULL DEFAULT (unixepoch())
+        added_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        UNIQUE(igdb_id, platform)
       )
     `);
 
@@ -606,6 +608,9 @@ function runMigrations() {
     `);
     sqlite.run('CREATE INDEX IF NOT EXISTS tasks_archive_finished_at_idx ON tasks_archive(finished_at)');
   }
+
+  // Must stay last: rebuilds games (FKs toggled off/on around it)
+  migrateGamesPlatformUnique(sqlite);
 }
 
 runMigrations();

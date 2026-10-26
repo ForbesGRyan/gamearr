@@ -14,7 +14,7 @@ db.run('PRAGMA foreign_keys = ON');
 db.run(`
   CREATE TABLE IF NOT EXISTS games (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    igdb_id INTEGER NOT NULL UNIQUE,
+    igdb_id INTEGER NOT NULL,
     title TEXT NOT NULL,
     year INTEGER,
     platform TEXT NOT NULL,
@@ -23,7 +23,8 @@ db.run(`
     status TEXT NOT NULL DEFAULT 'wanted',
     cover_url TEXT,
     folder_path TEXT,
-    added_at INTEGER NOT NULL DEFAULT (unixepoch())
+    added_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    UNIQUE(igdb_id, platform)
   )
 `);
 
