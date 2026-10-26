@@ -5,7 +5,14 @@ describe('platformKey', () => {
   test('collapses PC spellings', () => {
     for (const p of ['PC', 'pc', 'PC (Microsoft Windows)', 'PC (Windows)', 'Windows', 'macOS', 'Mac', 'Linux']) expect(platformKey(p)).toBe('pc');
   });
-  test('lowercases others', () => expect(platformKey(' Nintendo Switch ')).toBe('nintendo switch'));
+  test('does not collapse PC Engine into pc', () => {
+    expect(platformKey('PC Engine')).toBe('pc engine');
+    expect(platformKey('PC Engine SuperGrafx')).toBe('pc engine supergrafx');
+    expect(platformFamily('PC Engine')).toBe('other');
+    expect(platformKey('PC (Windows)')).toBe('pc');
+    expect(platformKey('PC (Microsoft Windows)')).toBe('pc');
+  });
+  test('lowercases others',() => expect(platformKey(' Nintendo Switch ')).toBe('nintendo switch'));
   test('empty', () => { expect(platformKey(undefined)).toBe(''); expect(platformKey('')).toBe(''); });
   test('isSamePlatform', () => {
     expect(isSamePlatform('PC', 'PC (Microsoft Windows)')).toBe(true);
@@ -22,6 +29,10 @@ describe('platformFamily / platformLabel', () => {
   ])('%s', (name, family, label) => {
     expect(platformFamily(name)).toBe(family as any);
     expect(platformLabel(name)).toBe(label);
+  });
+  test('trims label input', () => {
+    expect(platformLabel('  Sega Saturn  ')).toBe('Sega Saturn');
+    expect(platformLabel('  Super Long Platform Name Here')).toBe('Super Long Pla…');
   });
   test('truncates long unknown names', () => expect(platformLabel('Super Long Platform Name Here')).toBe('Super Long Pla…'));
 });

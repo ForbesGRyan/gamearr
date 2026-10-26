@@ -31,7 +31,7 @@ const SHORT_LABELS: Record<string, string> = {
 function isPcFamily(lower: string): boolean {
   return (
     lower === 'pc' ||
-    lower.startsWith('pc ') ||
+    lower.startsWith('pc (') ||
     lower.startsWith('pc(') ||
     ['windows', 'mac', 'macos', 'linux'].includes(lower)
   );
@@ -66,7 +66,8 @@ export function platformLabel(platform: string): string {
   if (key === 'pc') return 'PC';
   const short = SHORT_LABELS[key];
   if (short) return short;
-  return platform.length > MAX_LABEL_LENGTH ? platform.slice(0, MAX_LABEL_LENGTH) + '…' : platform;
+  const name = platform.trim();
+  return name.length > MAX_LABEL_LENGTH ? name.slice(0, MAX_LABEL_LENGTH) + '…' : name;
 }
 
 /**
