@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 import type { Game } from '../db/schema';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
+import { platformKey } from '../../shared/platform';
 import { categoriesOverlap, platformScoreAdjustment } from '../utils/releasePlatform';
 import { jobRegistry } from './JobRegistry';
 
@@ -115,16 +116,20 @@ export class RssSync {
 
       logger.info(`${isDryRun ? '[DRY-RUN] ' : ''}Found ${wantedGames.length} wanted games`);
 
-      // Get configured categories for filtering
-      const categories = await settingsService.getProwlarrCategoriesForPlatforms(
-        wantedGames.map((g) => g.platform),
-      );
-
-      // Resolve each game's categories once per run (used to reject releases from other platforms)
+      // Resolve categories once per distinct platform key (PC spellings share one list);
+      // build both the per-game map (rejects releases from other platforms) and the feed union
+      const categoriesByKey = new Map<string, number[]>();
       const gameCategories = new Map<number, number[]>();
       for (const game of wantedGames) {
-        gameCategories.set(game.id, await settingsService.getProwlarrCategoriesForPlatform(game.platform));
+        const key = platformKey(game.platform);
+        let cats = categoriesByKey.get(key);
+        if (!cats) {
+          cats = await settingsService.getProwlarrCategoriesForPlatform(game.platform);
+          categoriesByKey.set(key, cats);
+        }
+        gameCategories.set(game.id, cats);
       }
+      const categories = [...new Set([...categoriesByKey.values()].flat())].sort((a, b) => a - b);
 
       // Fetch RSS releases from Prowlarr
       const releases = await prowlarrClient.getRssReleases({
@@ -220,9 +225,15 @@ export class RssSync {
     for (const game of wantedGames) {
       // The RSS feed uses the union of all wanted platforms' categories, so a release
       // tagged for another platform's categories must not match this game
-      const cats = gameCategories.get(game.id);
-      if (release.categories?.length && cats && !categoriesOverlap(release.categories, cats)) {
-        continue;
+      if (release.categories?.length) {
+        if (platformKey(game.platform) === 'pc') {
+          // PC lists may be empty or miss generic (4000) / indexer custom (100000+) ids,
+          // so only reject releases tagged exclusively as console
+          if (release.categories.every((id) => id >= 1000 && id < 2000)) continue;
+        } else {
+          const cats = gameCategories.get(game.id);
+          if (cats?.length && !categoriesOverlap(release.categories, cats)) continue;
+        }
       }
 
       const scoredRelease = await this.scoreReleaseForGame(release, game);
