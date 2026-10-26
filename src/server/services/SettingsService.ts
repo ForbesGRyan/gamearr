@@ -184,6 +184,8 @@ export class SettingsService {
   async getProwlarrCategoriesForPlatforms(platforms: string[]): Promise<number[]> {
     if (platforms.length === 0) return this.getProwlarrCategories();
     const lists = await Promise.all(platforms.map((p) => this.getProwlarrCategoriesForPlatform(p)));
+    // An empty list (PC with no selection) means unfiltered, so the union must be unfiltered too
+    if (lists.some((l) => l.length === 0)) return [];
     return [...new Set(lists.flat())].sort((a, b) => a - b);
   }
 

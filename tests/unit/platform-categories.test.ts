@@ -64,4 +64,8 @@ describe('SettingsService platform categories', () => {
         [KEY]: '{"Xbox One":[1140,1000]}',
       }).getProwlarrCategoriesForPlatforms(['PlayStation 4', 'Xbox One', 'Nintendo Switch', 'PC'])
     ).toEqual([1000, 1140, 1180, 4050]));
+  test('platforms: empty PC list makes the union unfiltered', async () =>
+    expect(
+      await makeService({ prowlarr_categories: '[]' }).getProwlarrCategoriesForPlatforms(['PlayStation 4', 'PC'])
+    ).toEqual([]));
 });

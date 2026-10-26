@@ -146,8 +146,8 @@ indexers.get('/torrents', async (c) => {
       });
     }
 
-    // User-provided query - text search
-    const releases = await indexerService.manualSearch(query, undefined);
+    // User-provided query - text search over the same platforms as the top view
+    const releases = await indexerService.searchMonitoredPlatforms(query);
 
     // Filter by age
     const now = new Date();

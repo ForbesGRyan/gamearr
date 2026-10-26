@@ -2,6 +2,7 @@ import { describe, expect, test, beforeEach, afterEach, spyOn } from 'bun:test';
 import { prowlarrClient } from '../../src/server/integrations/prowlarr/ProwlarrClient';
 import { settingsService } from '../../src/server/services/SettingsService';
 import { indexerService } from '../../src/server/services/IndexerService';
+import { gameRepository } from '../../src/server/repositories/GameRepository';
 import type { Game } from '../../src/server/db/schema';
 
 // Uses spyOn on the real singletons (restored in afterEach) instead of
@@ -55,5 +56,16 @@ describe('IndexerService platform-aware categories', () => {
   test('manualSearch uses given platform', async () => {
     await indexerService.manualSearch('hades', 'Nintendo Switch');
     expect(captured?.categories).toEqual([1000]);
+  });
+
+  test('searchMonitoredPlatforms uses the union of monitored platforms', async () => {
+    spies.push(
+      spyOn(gameRepository, 'findMonitored').mockResolvedValue([
+        makeGame('PC'),
+        makeGame('Nintendo Switch'),
+      ]),
+    );
+    await indexerService.searchMonitoredPlatforms('hades');
+    expect(captured?.categories).toEqual([1000, 4050]);
   });
 });

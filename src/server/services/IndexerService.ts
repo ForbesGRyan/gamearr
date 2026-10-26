@@ -83,14 +83,36 @@ export class IndexerService {
 
     logger.info(`Manual search: ${query}`);
 
-    // Normalize query for better torrent matching
-    const normalizedQuery = this.normalizeSearchQuery(query);
-    logger.info(`Normalized search query: ${normalizedQuery}`);
-
     // Platform-specific categories when given, otherwise the global selection
     const categories = platform
       ? await settingsService.getProwlarrCategoriesForPlatform(platform)
       : await settingsService.getProwlarrCategories();
+
+    return this.searchByCategories(query, categories);
+  }
+
+  /**
+   * Text search across the categories of every monitored game's platform,
+   * the same category set the "Top Torrents" view browses.
+   */
+  async searchMonitoredPlatforms(query: string): Promise<ReleaseSearchResult[]> {
+    if (!prowlarrClient.isConfigured()) {
+      throw new NotConfiguredError('Prowlarr');
+    }
+
+    logger.info(`Search across monitored platforms: ${query}`);
+    return this.searchByCategories(query, await this.getMonitoredPlatformCategories());
+  }
+
+  private async getMonitoredPlatformCategories(): Promise<number[]> {
+    const monitored = await gameRepository.findMonitored();
+    return settingsService.getProwlarrCategoriesForPlatforms(monitored.map((g) => g.platform));
+  }
+
+  private async searchByCategories(query: string, categories: number[]): Promise<ReleaseSearchResult[]> {
+    // Normalize query for better torrent matching
+    const normalizedQuery = this.normalizeSearchQuery(query);
+    logger.info(`Normalized search query: ${normalizedQuery}`);
 
     // Search with configured category filters
     return prowlarrClient.searchReleases({
@@ -117,10 +139,7 @@ export class IndexerService {
       throw new NotConfiguredError('Prowlarr');
     }
 
-    const monitored = await gameRepository.findMonitored();
-    const categories = await settingsService.getProwlarrCategoriesForPlatforms(
-      monitored.map((g) => g.platform),
-    );
+    const categories = await this.getMonitoredPlatformCategories();
     const cutoff = new Date(Date.now() - maxAgeDays * 24 * 60 * 60 * 1000);
 
     const seen = new Set<string>();
