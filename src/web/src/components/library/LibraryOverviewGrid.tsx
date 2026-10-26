@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import StoreIcon from '../StoreIcon';
+import PlatformBadge from '../PlatformBadge';
 import { EyeIcon, EyeSlashIcon, PencilIcon, TrashIcon, MagnifyingGlassIcon, GamepadIcon } from '../Icons';
 import { getGameSlugs } from '../../utils/slug';
 import { getCoverUrl } from '../../utils/images';
@@ -94,7 +95,7 @@ export function LibraryOverviewGrid({
                     <div className="flex items-center gap-3 mt-1 text-sm text-gray-400">
                       <span>{game.year || 'Unknown year'}</span>
                       <span>&#8226;</span>
-                      <span>{game.platform}</span>
+                      <PlatformBadge platform={game.platform} />
                       {((game.stores?.length ?? 0) > 0 || game.store) && (
                         <>
                           <span>&#8226;</span>

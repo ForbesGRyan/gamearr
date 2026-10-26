@@ -3,6 +3,7 @@ import { getGameSlugs } from '../../utils/slug';
 import { getCoverUrl } from '../../utils/images';
 import { MobileCard, MobileCardButton } from '../MobileCard';
 import StoreIcon from '../StoreIcon';
+import PlatformBadge from '../PlatformBadge';
 import type { Game } from './types';
 
 interface LibraryMobileViewProps {
@@ -52,6 +53,7 @@ export function LibraryMobileView({
               })
             }
             fields={[
+              { label: 'Platform', value: <PlatformBadge platform={game.platform} /> },
               { label: 'Year', value: game.year || '\u2014' },
               {
                 label: 'Store',

@@ -3,6 +3,8 @@ import type { ColumnDef, FilterFn, RowData, SortingFn } from '@tanstack/react-ta
 import { getCoverUrl } from '../../utils/images';
 import { getGameSlugs } from '../../utils/slug';
 import StoreIcon from '../StoreIcon';
+import PlatformBadge from '../PlatformBadge';
+import { platformKey, platformLabel } from '../../../../shared/platform';
 import {
   EyeIcon,
   EyeSlashIcon,
@@ -44,6 +46,9 @@ const storeSortFn: SortingFn<GameRow> = (a, b) => {
   const bv = b.original.stores?.[0]?.name ?? b.original.store ?? '';
   return av.localeCompare(bv, undefined, { sensitivity: 'base' });
 };
+
+const platformSortFn: SortingFn<GameRow> = (a, b) =>
+  platformLabel(a.original.platform).localeCompare(platformLabel(b.original.platform), undefined, { sensitivity: 'base' });
 
 const addedAtSortFn: SortingFn<GameRow> = (a, b) => {
   const av = a.original.addedAt ? Date.parse(a.original.addedAt) : 0;
@@ -278,6 +283,15 @@ export const libraryColumns: ColumnDef<GameRow>[] = [
     sortingFn: 'alphanumeric',
   },
   {
+    id: 'platform',
+    accessorFn: (row) => platformKey(row.platform),
+    header: 'Platform',
+    cell: ({ row }) => <PlatformBadge platform={row.original.platform} />,
+    sortingFn: platformSortFn,
+    enableSorting: true,
+    enableGlobalFilter: false,
+  },
+  {
     id: 'year',
     accessorKey: 'year',
     header: 'Year',
@@ -382,6 +396,7 @@ export const libraryColumns: ColumnDef<GameRow>[] = [
 ];
 
 export const DEFAULT_HIDDEN_COLUMNS = {
+  platform: true,
   libraryId: false,
   gameModes: false,
   addedAt: false,
