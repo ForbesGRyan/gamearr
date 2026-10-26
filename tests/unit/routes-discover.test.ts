@@ -52,7 +52,7 @@ describe('Discover Routes', () => {
   };
 
   const mockGameService = {
-    getAllIgdbIds: mock(() => Promise.resolve(new Set([12345]))),
+    getLibraryPlatformsByIgdbId: mock(() => Promise.resolve(new Map<number, string[]>([[12345, ['PC (Microsoft Windows)', 'Nintendo Switch']]]))),
   };
 
   // Create test app with discover routes
@@ -97,13 +97,13 @@ describe('Discover Routes', () => {
         const popularGames = await mockIGDBClient.getPopularGames(type, limit);
 
         // Get all games in library to check which popular games are already added
-        const libraryIgdbIds = await mockGameService.getAllIgdbIds();
+        const libraryPlatforms = await mockGameService.getLibraryPlatformsByIgdbId();
 
-        // Add inLibrary flag to each result
-        const results = popularGames.map((pg) => ({
-          ...pg,
-          inLibrary: libraryIgdbIds.has(pg.game.igdbId),
-        }));
+        // Add library state to each result
+        const results = popularGames.map((pg) => {
+          const platforms = libraryPlatforms.get(pg.game.igdbId) ?? [];
+          return { ...pg, libraryPlatforms: platforms, inLibrary: platforms.length > 0 };
+        });
 
         return c.json({
           success: true,
@@ -133,7 +133,7 @@ describe('Discover Routes', () => {
     app = createDiscoverApp();
     mockIGDBClient.getPopularityTypes.mockClear();
     mockIGDBClient.getPopularGames.mockClear();
-    mockGameService.getAllIgdbIds.mockClear();
+    mockGameService.getLibraryPlatformsByIgdbId.mockClear();
   });
 
   describe('GET /api/v1/discover/popularity-types', () => {
@@ -264,6 +264,8 @@ describe('Discover Routes', () => {
 
       expect(gameInLibrary.inLibrary).toBe(true);
       expect(gameNotInLibrary.inLibrary).toBe(false);
+      expect(gameInLibrary.libraryPlatforms).toEqual(['PC (Microsoft Windows)', 'Nintendo Switch']);
+      expect(gameNotInLibrary.libraryPlatforms).toEqual([]);
     });
 
     test('should handle service errors', async () => {

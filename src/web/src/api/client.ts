@@ -224,6 +224,7 @@ export interface SearchResult {
   gameModes?: string[];
   existingGameId?: number | null;
   libraryPlatforms?: string[];
+  libraryEntries?: Array<{ id: number; platform: string }>;
 }
 
 interface SystemStatus {

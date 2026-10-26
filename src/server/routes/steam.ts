@@ -396,7 +396,7 @@ router.post('/import-stream', async (c) => {
 
           // Get existing games and build lookup maps
           // Dedupe against PC entries only (console copies of the same title are distinct)
-    const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
+          const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
           const existingByTitle = new Map(existingGames.map((g) => [normalizeTitle(g.title), g]));
           const existingByIgdbId = new Map(existingGames.map((g) => [g.igdbId, g]));
           const processedIgdbIds = new Set<number>();

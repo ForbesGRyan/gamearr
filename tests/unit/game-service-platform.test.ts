@@ -44,7 +44,7 @@ describe('GameService per-platform dedupe', () => {
     existing = [{ igdbId: 100, platform: 'PC' }];
     await expect(
       gameService.addGameFromIGDB(100, false, null, undefined, 'downloaded', 'PC (Microsoft Windows)')
-    ).rejects.toThrow(/already exists in library/);
+    ).rejects.toThrow(/already exists in library for PC/);
   });
 
   test('getLibraryPlatformsByIgdbId groups', async () => {

@@ -91,7 +91,7 @@ describe('Library Routes', () => {
     getGameById: mock((id: number) =>
       Promise.resolve(id === 1 ? mockGame : undefined)
     ),
-    findByIgdbId: mock(() => Promise.resolve(null)),
+    findByIgdbIdAndPlatform: mock((_igdbId: number, _platform: string) => Promise.resolve(null as any)),
     createGame: mock((data: Record<string, unknown>) =>
       Promise.resolve({ id: 2, ...data })
     ),
@@ -124,6 +124,7 @@ describe('Library Routes', () => {
       name: z.string().optional(),
       year: z.number().nullable().optional(),
       coverUrl: z.string().nullable().optional(),
+      platforms: z.array(z.union([z.string(), z.object({ id: z.number().optional(), name: z.string() })])).optional(),
     }),
     store: z.string().nullable().optional(),
     libraryId: z.number().nullable().optional(),
@@ -271,7 +272,10 @@ describe('Library Routes', () => {
         }
 
         // Check if game already exists
-        const existingGame = await mockGameService.findByIgdbId(gameIgdbId);
+        const firstPlatform = igdbGame.platforms?.[0];
+        const gamePlatform =
+          (typeof firstPlatform === 'object' && firstPlatform !== null ? firstPlatform.name : firstPlatform) || 'PC';
+        const existingGame = await mockGameService.findByIgdbIdAndPlatform(gameIgdbId, gamePlatform);
 
         let game;
         if (existingGame) {
@@ -287,6 +291,7 @@ describe('Library Routes', () => {
             title: gameTitle,
             year: igdbGame.year,
             coverUrl: igdbGame.coverUrl,
+            platform: gamePlatform,
             store: store || null,
             folderPath: folderPath || null,
             libraryId: libraryId || null,
@@ -546,7 +551,7 @@ describe('Library Routes', () => {
     mockFileService.organizeLooseFile.mockClear();
     mockGameService.searchIGDB.mockClear();
     mockGameService.getGameById.mockClear();
-    mockGameService.findByIgdbId.mockClear();
+    mockGameService.findByIgdbIdAndPlatform.mockClear();
     mockGameService.createGame.mockClear();
     mockGameService.updateGame.mockClear();
     mockDownloadService.linkTorrentsToGame.mockClear();
@@ -698,7 +703,7 @@ describe('Library Routes', () => {
     });
 
     test('should update existing game', async () => {
-      mockGameService.findByIgdbId.mockImplementationOnce(() =>
+      mockGameService.findByIgdbIdAndPlatform.mockImplementationOnce(() =>
         Promise.resolve(mockGame)
       );
 
@@ -718,6 +723,36 @@ describe('Library Routes', () => {
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(mockGameService.updateGame).toHaveBeenCalled();
+    });
+
+    test('looks up existing game by igdbId and chosen platform; creates new row for another platform', async () => {
+      const post = (platforms?: string[]) =>
+        app.request('/api/v1/library/match', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            folderPath: '/games/Test Game (2023)',
+            igdbGame: { igdbId: 12345, title: 'Test Game', platforms },
+          }),
+        });
+
+      // Switch chosen, only PC owned -> lookup by Switch finds nothing -> create
+      await post(['Nintendo Switch']);
+      expect(mockGameService.findByIgdbIdAndPlatform).toHaveBeenLastCalledWith(12345, 'Nintendo Switch');
+      expect(mockGameService.createGame).toHaveBeenCalled();
+      expect(mockGameService.createGame.mock.calls.at(-1)![0].platform).toBe('Nintendo Switch');
+      mockGameService.updateGame.mockClear();
+
+      // Missing platform falls back to PC
+      await post(undefined);
+      expect(mockGameService.findByIgdbIdAndPlatform).toHaveBeenLastCalledWith(12345, 'PC');
+
+      // Same platform owned -> links existing, no new row
+      mockGameService.createGame.mockClear();
+      mockGameService.findByIgdbIdAndPlatform.mockImplementationOnce(() => Promise.resolve(mockGame));
+      await post(['PC (Microsoft Windows)']);
+      expect(mockGameService.updateGame).toHaveBeenCalled();
+      expect(mockGameService.createGame).not.toHaveBeenCalled();
     });
 
     test('should match folder and link torrents', async () => {

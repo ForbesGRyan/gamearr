@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Release, SearchResult } from '../api/client';
+import { platformKey } from '../../../shared/platform';
 
 const route = getRouteApi('/_auth/search');
 import {
@@ -116,7 +117,13 @@ function Search() {
   const handleAddGame = async (game: SearchResult, shouldSearchReleases: boolean = false) => {
     setAddingGameId(game.igdbId);
     setErrorOverride(null);
-    const platform = selectedPlatforms[game.igdbId] || game.platforms?.[0];
+    // Default to the first platform not already in the library
+    const owned = new Set((game.libraryPlatforms ?? []).map(platformKey));
+    const chosen = selectedPlatforms[game.igdbId];
+    const platform =
+      (chosen && !owned.has(platformKey(chosen)) ? chosen : undefined) ||
+      game.platforms?.find((p) => !owned.has(platformKey(p))) ||
+      game.platforms?.[0];
     const perCardLibrary = selectedLibraries[game.igdbId];
     const libraryId =
       perCardLibrary !== undefined ? perCardLibrary : selectedLibraryId;

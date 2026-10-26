@@ -44,7 +44,7 @@ export function useDiscoverState() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<Record<number, string>>({});
 
   // Optimistic in-library overlay (tracks igdbIds added in this session)
-  const [inLibraryOverrides, setInLibraryOverrides] = useState<Map<number, string[]>>(
+  const [inLibraryOverrides, setInLibraryOverrides] = useState<Map<number, Set<string>>>(
     () => new Map()
   );
 
@@ -109,7 +109,17 @@ export function useDiscoverState() {
     return popularGamesData.map(pg => {
       const added = inLibraryOverrides.get(pg.game.igdbId);
       return added
-        ? { ...pg, inLibrary: true, libraryPlatforms: [...(pg.libraryPlatforms ?? []), ...added] }
+        ? {
+            ...pg,
+            inLibrary: true,
+            // Merge as a set (by platformKey) so refetched data doesn't duplicate platforms
+            libraryPlatforms: [
+              ...(pg.libraryPlatforms ?? []),
+              ...[...added].filter(
+                (p) => !(pg.libraryPlatforms ?? []).some((e) => platformKey(e) === platformKey(p))
+              ),
+            ],
+          }
         : pg;
     });
   }, [popularGamesData, inLibraryOverrides]);
@@ -277,7 +287,7 @@ export function useDiscoverState() {
       });
       setInLibraryOverrides(prev => {
         const next = new Map(prev);
-        next.set(game.igdbId, [...(prev.get(game.igdbId) ?? []), platform ?? 'PC']);
+        next.set(game.igdbId, new Set([...(prev.get(game.igdbId) ?? []), platform ?? 'PC']));
         return next;
       });
       invalidatePopularGames();

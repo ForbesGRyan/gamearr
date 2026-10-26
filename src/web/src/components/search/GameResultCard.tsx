@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { SearchResult } from '../../api/client';
 import { GamepadIcon } from '../Icons';
 import { useLibraries } from '../../queries/libraries';
-import { platformLabel } from '../../../../shared/platform';
+import { platformKey, platformLabel } from '../../../../shared/platform';
 
 interface GameResultCardProps {
   game: SearchResult;
@@ -24,7 +24,12 @@ function GameResultCard({
   onAddGame,
 }: GameResultCardProps) {
   const isAdding = addingGameId === game.igdbId;
-  const displayPlatform = selectedPlatform || game.platforms?.[0];
+  const ownedKeys = new Set((game.libraryPlatforms ?? []).map(platformKey));
+  const addablePlatforms = (game.platforms ?? []).filter((p) => !ownedKeys.has(platformKey(p)));
+  const selectedIsAddable = !!selectedPlatform && !ownedKeys.has(platformKey(selectedPlatform));
+  const displayPlatform = selectedIsAddable ? selectedPlatform : addablePlatforms[0];
+  // Hide add buttons when every listed platform is already in the library
+  const canAdd = (game.platforms ?? []).length === 0 || addablePlatforms.length > 0;
 
   const { data: librariesData } = useLibraries();
   const libraries = useMemo(
@@ -61,12 +66,12 @@ function GameResultCard({
           )}
         </h3>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1">
-          {game.platforms && game.platforms.length > 0 && (
+          {addablePlatforms.length > 0 && (
             <div className="flex items-center gap-2">
-              {game.platforms.length === 1 ? (
+              {addablePlatforms.length === 1 ? (
                 <>
                   <span className="text-sm text-gray-400">Platform:</span>
-                  <span className="text-sm text-gray-300">{game.platforms[0]}</span>
+                  <span className="text-sm text-gray-300">{addablePlatforms[0]}</span>
                 </>
               ) : (
                 <>
@@ -77,7 +82,7 @@ function GameResultCard({
                     onChange={(e) => onPlatformChange(game.igdbId, e.target.value)}
                     className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-blue-500"
                   >
-                    {game.platforms.map((platform) => (
+                    {addablePlatforms.map((platform) => (
                       <option key={platform} value={platform}>
                         {platform}
                       </option>
@@ -123,6 +128,7 @@ function GameResultCard({
       </div>
 
       {/* Actions */}
+      {canAdd && (
       <div className="flex-shrink-0 flex flex-col gap-2">
         <button
           onClick={() => onAddGame(game, false)}
@@ -141,6 +147,7 @@ function GameResultCard({
           {isAdding ? 'Adding...' : 'Add & Find Releases'}
         </button>
       </div>
+      )}
     </div>
   );
 }

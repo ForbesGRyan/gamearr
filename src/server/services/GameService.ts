@@ -636,13 +636,6 @@ export class GameService {
   }
 
   /**
-   * Find game by IGDB ID
-   */
-  async findByIgdbId(igdbId: number): Promise<Game | undefined> {
-    return gameRepository.findByIgdbId(igdbId);
-  }
-
-  /**
    * Find the library entry for an IGDB ID on a specific platform
    * (PC-family spellings are treated as the same platform)
    */
@@ -655,7 +648,7 @@ export class GameService {
    * Attach library state to IGDB search results:
    * existingGameId (first matching entry) and libraryPlatforms (all owned platforms)
    */
-  async withLibraryState(results: GameSearchResult[]): Promise<Array<GameSearchResult & { existingGameId: number | null; libraryPlatforms: string[] }>> {
+  async withLibraryState(results: GameSearchResult[]): Promise<Array<GameSearchResult & { existingGameId: number | null; libraryPlatforms: string[]; libraryEntries: Array<{ id: number; platform: string }> }>> {
     const rows = await gameRepository.findByIgdbIds(results.map(r => r.igdbId));
     return results.map(result => {
       const matches = rows.filter(g => g.igdbId === result.igdbId);
@@ -663,6 +656,7 @@ export class GameService {
         ...result,
         existingGameId: matches[0]?.id ?? null,
         libraryPlatforms: matches.map(g => g.platform),
+        libraryEntries: matches.map(g => ({ id: g.id, platform: g.platform })),
       };
     });
   }
