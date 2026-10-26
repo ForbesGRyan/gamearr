@@ -94,6 +94,22 @@ export function platformLabel(platform: string): string {
   return name.length > MAX_LABEL_LENGTH ? name.slice(0, MAX_LABEL_LENGTH) + '…' : name;
 }
 
+/**
+ * URL slug for a platform, shared by server lookup and web links.
+ * Windows PC spellings (PC, Windows, "PC (Microsoft Windows)") collapse to "pc";
+ * Mac and Linux keep their own slugs; everything else is a plain slug of the name
+ * ("Wii U" -> "wii-u", "PlayStation 5" -> "playstation-5").
+ */
+export function platformSlug(platform: string): string {
+  const lower = (platform ?? '').trim().toLowerCase();
+  if (isWindowsPcSpelling(lower) || lower === 'microsoft windows') return 'pc';
+  return lower
+    .replace(/[()]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 function isWindowsPcSpelling(lower: string): boolean {
   return lower === 'pc' || lower === 'windows' || lower.startsWith('pc (') || lower.startsWith('pc(');
 }

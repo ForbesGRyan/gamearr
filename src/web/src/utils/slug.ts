@@ -1,3 +1,5 @@
+import { platformSlug } from '../../../shared/platform';
+
 /**
  * Generate a URL-safe slug from a title
  * "Elden Ring" -> "elden-ring"
@@ -15,34 +17,13 @@ function generateSlug(title: string): string {
 }
 
 /**
- * Normalize platform for URL usage
- * "PC (Microsoft Windows)" -> "pc"
- * "PlayStation 5" -> "playstation-5"
- */
-function normalizePlatformSlug(platform: string): string {
-  const lower = platform.toLowerCase();
-
-  // Normalize all PC variants to just "pc"
-  if (lower.includes('pc') || lower.includes('windows') || lower === 'microsoft windows') {
-    return 'pc';
-  }
-
-  // For other platforms, create a clean slug
-  return lower
-    .replace(/[()]/g, '')           // Remove parentheses
-    .replace(/\s+/g, '-')           // Replace spaces with hyphens
-    .replace(/-+/g, '-')            // Collapse multiple hyphens
-    .replace(/^-|-$/g, '');         // Remove leading/trailing hyphens
-}
-
-/**
  * Generate the path to a game detail page
  * Platform is normalized (PC variants become just "pc")
  */
 export function getGameDetailPath(platform: string, title: string): string {
-  const platformSlug = normalizePlatformSlug(platform);
+  const platformPart = platformSlug(platform);
   const titleSlug = generateSlug(title);
-  return `/game/${platformSlug}/${titleSlug}`;
+  return `/game/${platformPart}/${titleSlug}`;
 }
 
 /**
@@ -51,7 +32,7 @@ export function getGameDetailPath(platform: string, title: string): string {
  */
 export function getGameSlugs(platform: string, title: string): { platform: string; slug: string } {
   return {
-    platform: normalizePlatformSlug(platform),
+    platform: platformSlug(platform),
     slug: generateSlug(title),
   };
 }

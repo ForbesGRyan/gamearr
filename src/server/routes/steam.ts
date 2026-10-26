@@ -10,7 +10,6 @@ import type { NewGame } from '../db/schema';
 import type { SteamImportSSEEvent } from '../../shared/types';
 import { formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { platformKey } from '../../shared/platform';
 
 const router = new Hono();
 
@@ -127,7 +126,7 @@ router.get('/owned-games', async (c) => {
 
     // Get existing games to mark which ones are already in library with Steam store
     // Dedupe against PC entries only (console copies of the same title are distinct)
-    const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
+    const existingGames = await gameService.getPcGames();
     const existingByTitle = new Map(existingGames.map((g) => [normalizeTitle(g.title), g]));
 
     // Fetch all game-store relationships upfront for efficiency
@@ -227,7 +226,7 @@ router.post('/import', async (c) => {
 
     // Get existing games to check for duplicates
     // Dedupe against PC entries only (console copies of the same title are distinct)
-    const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
+    const existingGames = await gameService.getPcGames();
     const existingNormalizedTitles = new Set(existingGames.map((g) => normalizeTitle(g.title)));
     const existingIgdbIds = new Set(existingGames.map((g) => g.igdbId));
 
@@ -308,7 +307,12 @@ router.post('/import', async (c) => {
           gameModes: igdbData.gameModes ? JSON.stringify(igdbData.gameModes) : null,
         };
 
-        const newGame = await gameService.createGame(gameData);
+        const newGame = await gameService.createGameIfAbsent(gameData);
+        if (!newGame) {
+          // Already tracked for this platform (e.g. different PC spelling)
+          skipped++;
+          continue;
+        }
         // Add game to Steam store with app ID and original Steam name if different
         await gameStoreRepository.addGameToStore(
           newGame.id,
@@ -396,7 +400,7 @@ router.post('/import-stream', async (c) => {
 
           // Get existing games and build lookup maps
           // Dedupe against PC entries only (console copies of the same title are distinct)
-          const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
+          const existingGames = await gameService.getPcGames();
           const existingByTitle = new Map(existingGames.map((g) => [normalizeTitle(g.title), g]));
           const existingByIgdbId = new Map(existingGames.map((g) => [g.igdbId, g]));
           const processedIgdbIds = new Set<number>();
@@ -504,7 +508,13 @@ router.post('/import-stream', async (c) => {
                 gameModes: igdbData.gameModes ? JSON.stringify(igdbData.gameModes) : null,
               };
 
-              const newGame = await gameService.createGame(gameData);
+              const newGame = await gameService.createGameIfAbsent(gameData);
+              if (!newGame) {
+                // Already tracked for this platform (e.g. different PC spelling)
+                skipped++;
+                send({ type: 'progress', current, total, game: steamGame.name, status: 'skipped' });
+                continue;
+              }
               // Add game to Steam store with app ID and original Steam name if different
               await gameStoreRepository.addGameToStore(
                 newGame.id,

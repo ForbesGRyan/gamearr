@@ -15,7 +15,8 @@ import type { Game, NewGame, Release, DownloadHistory } from '../db/schema';
 import type { GameSearchResult } from '../integrations/igdb/types';
 import type { GameWithStores, GameStoreInfo, GameFolderInfo } from '../../shared/types';
 import { logger } from '../utils/logger';
-import { isSamePlatform, platformLabel } from '../../shared/platform';
+import { isSamePlatform, platformKey, platformLabel, platformSlug, libraryPlatformMatchRank } from '../../shared/platform';
+import { libraryService } from './LibraryService';
 import { NotConfiguredError, NotFoundError, ConflictError } from '../utils/errors';
 
 export class GameService {
@@ -586,21 +587,47 @@ export class GameService {
   }
 
   /**
-   * Check if a platform string represents a PC platform
-   */
-  private isPcPlatform(platform: string): boolean {
-    const lower = platform.toLowerCase();
-    return lower.includes('pc') || lower.includes('windows') || lower === 'microsoft windows';
-  }
-
-  /**
    * Pick the preferred platform from an IGDB platform list.
-   * Gamearr is PC-focused, so prefer a PC entry when present.
+   * Gamearr is PC-focused, so prefer a Windows PC entry when present
+   * (Mac/Linux share the 'pc' key but are not the default PC platform).
    */
   private pickPreferredPlatform(platforms?: string[]): string | undefined {
     if (!platforms || platforms.length === 0) return undefined;
-    const pc = platforms.find(p => this.isPcPlatform(p));
+    const pc = platforms.find(p => platformKey(p) === 'pc' && libraryPlatformMatchRank('PC', p) >= 2);
     return pc || platforms[0];
+  }
+
+  /**
+   * Decide which IGDB platform a library folder match should be tracked under.
+   * Priority: explicit single platform from the request; the IGDB platform that best
+   * matches the folder's library platform; PC-first preference; 'PC'.
+   */
+  async resolveLibraryMatchPlatform(
+    igdbPlatforms: Array<string | { name: string }> | undefined,
+    opts: { libraryId?: number | null; folderPath?: string | null } = {}
+  ): Promise<string> {
+    const names = (igdbPlatforms ?? []).map(p => (typeof p === 'string' ? p : p?.name)).filter((n): n is string => !!n);
+    if (names.length === 1) return names[0];
+
+    const library = opts.libraryId
+      ? await libraryService.getLibrary(opts.libraryId)
+      : opts.folderPath
+        ? await libraryService.getLibraryForPath(opts.folderPath)
+        : undefined;
+    if (library?.platform) {
+      let best: string | undefined;
+      let bestRank = 0;
+      for (const name of names) {
+        const rank = libraryPlatformMatchRank(library.platform, name);
+        if (rank > bestRank) {
+          best = name;
+          bestRank = rank;
+        }
+      }
+      if (best) return best;
+    }
+
+    return this.pickPreferredPlatform(names) || 'PC';
   }
 
   /**
@@ -615,23 +642,15 @@ export class GameService {
       return undefined;
     }
 
-    // Normalize platform for comparison
-    const normalizedPlatform = platform.toLowerCase().replace(/-/g, ' ');
-    const isSearchingForPc = normalizedPlatform === 'pc' || this.isPcPlatform(normalizedPlatform);
+    // Exact match of the URL platform slug against each stored platform's slug
+    // (so "wii" never matches "Wii U"); PC spellings share the "pc" slug.
+    const urlSlug = platform.trim().toLowerCase();
+    let matchedGame = gamesWithSlug.find(game => platformSlug(game.platform) === urlSlug);
 
-    // Find game where platform matches from the slug-matched results
-    const matchedGame = gamesWithSlug.find(game => {
-      // If searching for PC, match any PC variant
-      if (isSearchingForPc) {
-        return this.isPcPlatform(game.platform);
-      }
-
-      // For other platforms, do flexible matching
-      const gamePlatform = game.platform.toLowerCase();
-      return gamePlatform === normalizedPlatform ||
-        gamePlatform.includes(normalizedPlatform) ||
-        normalizedPlatform.includes(gamePlatform);
-    });
+    // Fallback: legacy/alias PC slugs (e.g. "windows") match Windows PC entries
+    if (!matchedGame && platformKey(urlSlug.replace(/-/g, ' ')) === 'pc') {
+      matchedGame = gamesWithSlug.find(game => platformSlug(game.platform) === 'pc');
+    }
 
     if (!matchedGame) {
       return undefined;
@@ -729,7 +748,30 @@ export class GameService {
     if (!gameData.slug && gameData.title) {
       gameData.slug = this.generateSlug(gameData.title);
     }
+    // PC spellings ('PC' vs 'PC (Microsoft Windows)') are the same platform
+    await this.assertNoPlatformConflict(0, gameData.igdbId, gameData.platform ?? 'PC');
     return gameRepository.create(gameData);
+  }
+
+  /**
+   * Like createGame, but returns null instead of throwing when the game is already
+   * tracked for that platform (used by bulk imports to skip rather than abort).
+   */
+  async createGameIfAbsent(gameData: NewGame): Promise<Game | null> {
+    try {
+      return await this.createGame(gameData);
+    } catch (error) {
+      if (error instanceof ConflictError) return null;
+      throw error;
+    }
+  }
+
+  /**
+   * All PC-family library entries (console copies of the same title are distinct)
+   */
+  async getPcGames(): Promise<GameWithStores[]> {
+    const games = (await gameRepository.findAll()).filter(g => platformKey(g.platform) === 'pc');
+    return this.enrichGames(games);
   }
 
   /**
