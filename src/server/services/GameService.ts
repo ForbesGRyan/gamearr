@@ -353,7 +353,7 @@ export class GameService {
       // Find the best release that meets auto-grab criteria
       let bestRelease = null;
       for (const release of releases) {
-        if (await indexerService.shouldAutoGrab(release)) {
+        if (await indexerService.shouldAutoGrab(release, game)) {
           bestRelease = release;
           break;
         }

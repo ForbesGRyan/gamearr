@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 import type { Game } from '../db/schema';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
+import { platformScoreAdjustment } from '../utils/releasePlatform';
 import { jobRegistry } from './JobRegistry';
 
 /**
@@ -152,7 +153,7 @@ export class RssSync {
           const { game, scoredRelease } = match;
 
           // Check if it meets auto-grab criteria
-          if (await indexerService.shouldAutoGrab(scoredRelease)) {
+          if (await indexerService.shouldAutoGrab(scoredRelease, game)) {
             logger.info(
               `${isDryRun ? '[DRY-RUN] ' : ''}RSS match found: ${release.title} -> ${game.title} (score: ${scoredRelease.score})`
             );
@@ -244,6 +245,14 @@ export class RssSync {
     if ((releaseType === 'update' || releaseType === 'patch') && updatePatchHandling === 'penalize') {
       score -= updatePatchPenalty;
       logger.debug(`RSS: Applied ${updatePatchPenalty} penalty for ${releaseType} release: "${release.title}"`);
+    }
+
+    // Platform matching - heavily penalize wrong platform releases (shared with IndexerService)
+    const platformAdj = platformScoreAdjustment(release.title, game.platform);
+    score += platformAdj.delta;
+    if (platformAdj.mismatch) {
+      matchConfidence = 'low';
+      logger.debug(`RSS: Platform mismatch for "${release.title}": game is ${game.platform}`);
     }
 
     // Normalize game title for matching (remove special characters, handle common patterns)

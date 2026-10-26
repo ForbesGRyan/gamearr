@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 import { NotConfiguredError } from '../utils/errors';
 import { cleanSearchQuery } from '../utils/searchQuery';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
-import { detectReleasePlatform, isPlatformMatch } from '../../shared/platform';
+import { platformScoreAdjustment, passesPlatformAutoGrabGate } from '../utils/releasePlatform';
 
 export interface ScoredRelease extends ReleaseSearchResult {
   score: number;
@@ -246,17 +246,11 @@ export class IndexerService {
     }
 
     // Platform matching - heavily penalize wrong platform releases
-    const detectedPlatform = detectReleasePlatform(release.title);
-    if (detectedPlatform && game.platform) {
-      if (!isPlatformMatch(game.platform, detectedPlatform)) {
-        // Wrong platform - heavy penalty to filter it out
-        score -= 200;
-        matchConfidence = 'low';
-        logger.debug(`Platform mismatch for "${release.title}": detected ${detectedPlatform}, game is ${game.platform}`);
-      } else {
-        // Correct platform - small bonus
-        score += 10;
-      }
+    const platformAdj = platformScoreAdjustment(release.title, game.platform);
+    score += platformAdj.delta;
+    if (platformAdj.mismatch) {
+      matchConfidence = 'low';
+      logger.debug(`Platform mismatch for "${release.title}": game is ${game.platform}`);
     }
 
     // Title matching
@@ -381,11 +375,20 @@ export class IndexerService {
    * Check if a release should be auto-grabbed
    * Uses configurable thresholds from settings
    */
-  async shouldAutoGrab(release: ScoredRelease): Promise<boolean> {
+  async shouldAutoGrab(release: ScoredRelease, game: Game): Promise<boolean> {
     const minScore = await settingsService.getAutoGrabMinScore();
     const minSeeders = await settingsService.getAutoGrabMinSeeders();
 
-    return release.score >= minScore && release.seeders >= minSeeders;
+    if (release.score < minScore || release.seeders < minSeeders) return false;
+
+    // Strict platform gate: console games never auto-grab PC (or wrong-platform) releases
+    const gameCats = await settingsService.getProwlarrCategoriesForPlatform(game.platform);
+    const gate = passesPlatformAutoGrabGate(release, game.platform, gameCats);
+    if (!gate.ok) {
+      logger.debug(`Auto-grab gate rejected "${release.title}" for ${game.title} (${game.platform}): ${gate.reason}`);
+      return false;
+    }
+    return true;
   }
 
   /**
