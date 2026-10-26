@@ -129,7 +129,13 @@ export class RssSync {
         }
         gameCategories.set(game.id, cats);
       }
-      const categories = [...new Set([...categoriesByKey.values()].flat())].sort((a, b) => a - b);
+      // An empty PC list means "unfiltered" (as on main), so the feed fetch must not be restricted
+      // by the other platforms' categories when any wanted game is PC
+      const pcCats = categoriesByKey.get('pc');
+      const categories =
+        pcCats && pcCats.length === 0
+          ? []
+          : [...new Set([...categoriesByKey.values()].flat())].sort((a, b) => a - b);
 
       // Fetch RSS releases from Prowlarr
       const releases = await prowlarrClient.getRssReleases({
@@ -227,9 +233,11 @@ export class RssSync {
       // tagged for another platform's categories must not match this game
       if (release.categories?.length) {
         if (platformKey(game.platform) === 'pc') {
-          // PC lists may be empty or miss generic (4000) / indexer custom (100000+) ids,
-          // so only reject releases tagged exclusively as console
-          if (release.categories.every((id) => id >= 1000 && id < 2000)) continue;
+          // PC lists may be empty or miss generic (4000) ids, so only reject releases whose
+          // standard ids are all console. Indexer custom ids (100000+) are ignored: they often
+          // ride along with standard ones (e.g. [1000, 100030]) and say nothing about platform.
+          const standard = release.categories.filter((id) => id < 100000);
+          if (standard.length > 0 && standard.every((id) => id >= 1000 && id < 2000)) continue;
         } else {
           const cats = gameCategories.get(game.id);
           if (cats?.length && !categoriesOverlap(release.categories, cats)) continue;
