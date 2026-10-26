@@ -87,6 +87,16 @@ describe('migrateGamesPlatformUnique', () => {
     expect(migrateGamesPlatformUnique(d)).toBe(false);
   });
 
+  test('preserves the AUTOINCREMENT high-water mark', () => {
+    for (let i = 2; i <= 5; i++) {
+      db.run(`INSERT INTO games (id, igdb_id, title, platform) VALUES (${i}, ${100 + i}, 'G${i}', 'PC')`);
+    }
+    db.run('DELETE FROM games WHERE id IN (4, 5)');
+    migrateGamesPlatformUnique(db);
+    db.run("INSERT INTO games (igdb_id, title, platform) VALUES (999, 'New', 'PC')");
+    expect((db.query("SELECT id FROM games WHERE igdb_id = 999").get() as any).id).toBe(6);
+  });
+
   test('restores foreign_keys', () => {
     migrateGamesPlatformUnique(db);
     expect((db.query('PRAGMA foreign_keys').get() as any).foreign_keys).toBe(1);

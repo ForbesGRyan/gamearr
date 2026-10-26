@@ -55,12 +55,28 @@ export function migrateGamesPlatformUnique(sqlite: Database): boolean {
         throw new Error('Could not rewrite games DDL');
       }
 
+      // AUTOINCREMENT high-water mark: the rebuild would reset it to MAX(id), reusing deleted ids
+      const hasSequence = !!sqlite.query("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").get();
+      const savedSeq = hasSequence
+        ? ((sqlite.query("SELECT seq FROM sqlite_sequence WHERE name='games'").get() as { seq: number } | null)?.seq ?? 0)
+        : 0;
+
       sqlite.run('DROP TABLE IF EXISTS games_new');
       sqlite.run(ddl);
       sqlite.run('INSERT INTO games_new SELECT * FROM games');
       sqlite.run('DROP TABLE games');
       sqlite.run('ALTER TABLE games_new RENAME TO games');
       for (const stmt of indexSql) sqlite.run(stmt);
+
+      // Restore the high-water mark as MAX(current, saved)
+      if (hasSequence && savedSeq > 0) {
+        const current = sqlite.query("SELECT seq FROM sqlite_sequence WHERE name='games'").get() as { seq: number } | null;
+        if (!current) {
+          sqlite.run("INSERT INTO sqlite_sequence (name, seq) VALUES ('games', ?)", [savedSeq]);
+        } else if (current.seq < savedSeq) {
+          sqlite.run("UPDATE sqlite_sequence SET seq = ? WHERE name='games'", [savedSeq]);
+        }
+      }
     })();
 
     // 4. Verify no FK was orphaned by the rebuild
