@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useSearchGames, useAddGame, useUpdateGameStores } from '../queries';
+import { useLibraries } from '../queries/libraries';
+import type { SearchResult } from '../api/client';
+import {
+  libraryPlatformMatchRank,
+  pickPreferredPlatform,
+  platformKey,
+  platformLabel,
+} from '../../../shared/platform';
 import StoreSelector from './StoreSelector';
 import LibrarySelector from './LibrarySelector';
 import { CloseIcon, GamepadIcon } from './Icons';
@@ -15,12 +23,16 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [selectedStores, setSelectedStores] = useState<string[]>([]);
   const [selectedLibraryId, setSelectedLibraryId] = useState<number | null>(null);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<Record<number, string>>({});
 
   const searchQueryHook = useSearchGames(searchQuery, {
     enabled: searchQuery.trim().length > 0,
   });
   const addGameMutation = useAddGame();
   const updateStoresMutation = useUpdateGameStores();
+  const { data: libraries } = useLibraries();
+  const selectedLibraryPlatform =
+    libraries?.find((lib) => lib.id === selectedLibraryId)?.platform ?? null;
 
   const searchResults = searchQueryHook.data ?? [];
   const isSearching = searchQueryHook.isFetching;
@@ -54,16 +66,40 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
     setSearchQuery(searchInput.trim());
   };
 
-  const handleAddGame = async (igdbId: number) => {
+  // Platforms of this game not already in the library
+  const getAddablePlatforms = (game: SearchResult) => {
+    const owned = new Set((game.libraryPlatforms ?? []).map(platformKey));
+    return (game.platforms ?? []).filter((p) => !owned.has(platformKey(p)));
+  };
+
+  // User's choice, else the platform best matching the selected library, else PC first
+  const getPlatformForGame = (game: SearchResult): string | undefined => {
+    const addable = getAddablePlatforms(game);
+    const chosen = selectedPlatforms[game.igdbId];
+    if (chosen && addable.includes(chosen)) return chosen;
+    let best: string | undefined;
+    let bestRank = 0;
+    for (const p of addable) {
+      const rank = libraryPlatformMatchRank(selectedLibraryPlatform, p);
+      if (rank > bestRank) {
+        best = p;
+        bestRank = rank;
+      }
+    }
+    return best ?? pickPreferredPlatform(addable);
+  };
+
+  const handleAddGame = async (game: SearchResult) => {
     setError(null);
 
     try {
       // Add the game first (using first store for legacy field)
       const added = await addGameMutation.mutateAsync({
-        igdbId,
+        igdbId: game.igdbId,
         monitored: true,
         store: selectedStores[0] || null,
         libraryId: selectedLibraryId ?? undefined,
+        platform: getPlatformForGame(game),
       });
 
       // If multiple stores selected, update stores via the dedicated endpoint
@@ -79,6 +115,7 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
       setSearchQuery('');
       setSelectedStores([]);
       setSelectedLibraryId(null);
+      setSelectedPlatforms({});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add game');
     }
@@ -156,59 +193,92 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
               </div>
             ) : (
               <div className="space-y-3">
-                {searchResults.map((game) => (
-                  <div
-                    key={game.igdbId}
-                    className="bg-gray-700 hover:bg-gray-600 flex gap-4 rounded-lg p-4 transition border border-gray-600"
-                  >
-                    {/* Cover */}
-                    <div className="bg-gray-600 w-16 h-22 md:w-20 md:h-28 rounded flex-shrink-0">
-                      {game.coverUrl ? (
-                        <img
-                          src={game.coverUrl}
-                          alt={`Cover art for ${game.title}`}
-                          className="w-full h-full object-cover rounded"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-gray-400" aria-label={`No cover art for ${game.title}`}>
-                          <GamepadIcon className="w-8 h-8" aria-hidden="true" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-base md:text-lg text-white">
-                        {game.title}
-                        {game.year && (
-                          <span className="text-gray-300 ml-2">({game.year})</span>
+                {searchResults.map((game) => {
+                  const addablePlatforms = getAddablePlatforms(game);
+                  // Nothing left to add when every listed platform is already in the library
+                  const canAdd = (game.platforms ?? []).length === 0 || addablePlatforms.length > 0;
+                  return (
+                    <div
+                      key={game.igdbId}
+                      className="bg-gray-700 hover:bg-gray-600 flex gap-4 rounded-lg p-4 transition border border-gray-600"
+                    >
+                      {/* Cover */}
+                      <div className="bg-gray-600 w-16 h-22 md:w-20 md:h-28 rounded flex-shrink-0">
+                        {game.coverUrl ? (
+                          <img
+                            src={game.coverUrl}
+                            alt={`Cover art for ${game.title}`}
+                            className="w-full h-full object-cover rounded"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-gray-400" aria-label={`No cover art for ${game.title}`}>
+                            <GamepadIcon className="w-8 h-8" aria-hidden="true" />
+                          </div>
                         )}
-                      </h3>
-                      {game.platforms && (
-                        <p className="text-sm text-gray-300 mt-1">
-                          {game.platforms.slice(0, 3).join(', ')}
-                        </p>
-                      )}
-                      {game.summary && (
-                        <p className="text-sm text-gray-200 mt-2 line-clamp-2 hidden md:block">
-                          {game.summary}
-                        </p>
-                      )}
-                    </div>
+                      </div>
 
-                    {/* Add Button */}
-                    <div className="flex-shrink-0 flex items-center">
-                      <button
-                        onClick={() => handleAddGame(game.igdbId)}
-                        disabled={isAdding}
-                        className="bg-green-600 hover:bg-green-700 px-4 py-2 min-h-[44px] rounded transition disabled:opacity-50 disabled:cursor-not-allowed text-white"
-                        aria-label={`Add ${game.title} to library`}
-                      >
-                        {isAdding ? 'Adding...' : 'Add'}
-                      </button>
+                      {/* Info */}
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold text-base md:text-lg text-white">
+                          {game.title}
+                          {game.year && (
+                            <span className="text-gray-300 ml-2">({game.year})</span>
+                          )}
+                        </h3>
+                        {game.platforms && (
+                          <p className="text-sm text-gray-300 mt-1">
+                            {game.platforms.slice(0, 3).join(', ')}
+                          </p>
+                        )}
+                        {(game.libraryPlatforms ?? []).length > 0 && (
+                          <p className="text-xs text-green-400 mt-1">
+                            In Library ({Array.from(new Set((game.libraryPlatforms ?? []).map(platformLabel))).join(', ')})
+                          </p>
+                        )}
+                        {addablePlatforms.length > 1 && (
+                          <div className="flex items-center gap-2 mt-2">
+                            <label htmlFor={`add-platform-${game.igdbId}`} className="text-sm text-gray-400">
+                              Platform:
+                            </label>
+                            <select
+                              id={`add-platform-${game.igdbId}`}
+                              value={getPlatformForGame(game)}
+                              onChange={(e) =>
+                                setSelectedPlatforms((prev) => ({ ...prev, [game.igdbId]: e.target.value }))
+                              }
+                              className="bg-gray-800 border border-gray-600 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-blue-500"
+                            >
+                              {addablePlatforms.map((platform) => (
+                                <option key={platform} value={platform}>
+                                  {platform}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        {game.summary && (
+                          <p className="text-sm text-gray-200 mt-2 line-clamp-2 hidden md:block">
+                            {game.summary}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Add Button */}
+                      <div className="flex-shrink-0 flex items-center">
+                        {canAdd && (
+                          <button
+                            onClick={() => handleAddGame(game)}
+                            disabled={isAdding}
+                            className="bg-green-600 hover:bg-green-700 px-4 py-2 min-h-[44px] rounded transition disabled:opacity-50 disabled:cursor-not-allowed text-white"
+                            aria-label={`Add ${game.title} to library`}
+                          >
+                            {isAdding ? 'Adding...' : 'Add'}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
