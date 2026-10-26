@@ -15,6 +15,10 @@ describe('resolvePlatformCategories', () => {
   });
   test('override wins, matched by key', () =>
     expect(resolvePlatformCategories('Nintendo Switch', { 'nintendo switch': [1000, 100030] }, PC)).toEqual([1000, 100030]));
+  test('empty override array means no override', () => {
+    expect(resolvePlatformCategories('PlayStation 4', { 'PlayStation 4': [] }, PC)).toEqual([1180]);
+    expect(resolvePlatformCategories('Sega Saturn', { 'Sega Saturn': [] }, PC)).toEqual([1000]);
+  });
   test('unknown console falls back to 1000', () =>
     expect(resolvePlatformCategories('Sega Saturn', {}, PC)).toEqual([1000]));
   test('falls back when map missing', () =>

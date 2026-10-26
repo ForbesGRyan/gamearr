@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import IndexerStatus from '../IndexerStatus';
 import CategorySelector from '../CategorySelector';
+import PlatformCategoriesTable from './PlatformCategoriesTable';
 import { useToast } from '../../contexts/ToastContext';
 import {
   useUpdateSetting,
@@ -135,6 +136,9 @@ export default function IndexersTab({
 
       {/* Category Selection */}
       <CategorySelector />
+
+      {/* Per-platform categories */}
+      <PlatformCategoriesTable />
 
       {/* Indexer Status */}
       <IndexerStatus />

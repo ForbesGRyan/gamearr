@@ -19,7 +19,7 @@ export function resolvePlatformCategories(
   const find = (map: Record<string, number[]> | null): number[] | undefined => {
     if (!map) return undefined;
     for (const [name, ids] of Object.entries(map)) {
-      if (platformKey(name) === key) return ids;
+      if (platformKey(name) === key && ids.length > 0) return ids; // empty = no override
     }
     return undefined;
   };

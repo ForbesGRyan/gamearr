@@ -39,6 +39,7 @@ export const queryKeys = {
     byKey: (key: string) => [...queryKeys.settings.all, 'key', key] as const,
     categories: () => [...queryKeys.settings.all, 'categories'] as const,
     categoriesSelected: () => [...queryKeys.settings.all, 'categories', 'selected'] as const,
+    platformCategories: () => [...queryKeys.settings.all, 'categories', 'platforms'] as const,
     qbittorrentCategories: () =>
       [...queryKeys.settings.all, 'qbittorrent', 'categories'] as const,
     qbittorrentCategory: () =>
