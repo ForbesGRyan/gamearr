@@ -1,0 +1,152 @@
+// Platform helpers shared by server and web. Keep dependency-free.
+
+export type PlatformFamily = 'pc' | 'playstation' | 'xbox' | 'nintendo' | 'other';
+
+/** IGDB platform names offered by pickers */
+export const KNOWN_PLATFORMS: readonly string[] = [
+  'PC (Microsoft Windows)',
+  'Mac',
+  'Linux',
+  'Nintendo Switch',
+  'Wii U',
+  'Nintendo 3DS',
+  'PlayStation 5',
+  'PlayStation 4',
+  'PlayStation 3',
+  'PlayStation Vita',
+  'Xbox Series X|S',
+  'Xbox One',
+  'Xbox 360',
+];
+
+const MAX_LABEL_LENGTH = 14;
+
+const SHORT_LABELS: Record<string, string> = {
+  'nintendo switch': 'Switch',
+  'playstation 4': 'PS4',
+  'playstation 5': 'PS5',
+  'xbox series x|s': 'Series X|S',
+};
+
+function isPcFamily(lower: string): boolean {
+  return (
+    lower === 'pc' ||
+    lower.startsWith('pc ') ||
+    lower.startsWith('pc(') ||
+    ['windows', 'mac', 'macos', 'linux'].includes(lower)
+  );
+}
+
+/**
+ * Canonical comparison key for a platform name.
+ * All PC-family names (PC, Windows, Mac, Linux...) collapse to 'pc'.
+ */
+export function platformKey(platform: string | null | undefined): string {
+  const lower = (platform ?? '').trim().toLowerCase();
+  if (!lower) return '';
+  return isPcFamily(lower) ? 'pc' : lower;
+}
+
+export function isSamePlatform(a: string, b: string): boolean {
+  return platformKey(a) === platformKey(b);
+}
+
+export function platformFamily(platform: string): PlatformFamily {
+  const key = platformKey(platform);
+  if (key === 'pc') return 'pc';
+  if (/playstation|\bps\d|\bpsvr\b|\bpsp\b|\bpsx\b/.test(key)) return 'playstation';
+  if (/xbox|\bxb1\b|\bxsx\b|\bxss\b/.test(key)) return 'xbox';
+  if (/\b(nintendo|switch|nsw|wii|3ds|ds)\b/.test(key)) return 'nintendo';
+  return 'other';
+}
+
+/** Short display label for badges */
+export function platformLabel(platform: string): string {
+  const key = platformKey(platform);
+  if (key === 'pc') return 'PC';
+  const short = SHORT_LABELS[key];
+  if (short) return short;
+  return platform.length > MAX_LABEL_LENGTH ? platform.slice(0, MAX_LABEL_LENGTH) + '…' : platform;
+}
+
+/**
+ * Platform indicators for release title detection
+ */
+export const PLATFORM_INDICATORS: { [key: string]: RegExp[] } = {
+  // PC platforms
+  'PC': [/\bPC\b/i, /\bWindows\b/i, /\bWin\b/i, /\bGOG\b/i, /\bSteam\b/i],
+  'PC (Windows)': [/\bPC\b/i, /\bWindows\b/i, /\bWin\b/i, /\bGOG\b/i, /\bSteam\b/i],
+  'Mac': [/\bMac\b/i, /\bmacOS\b/i, /\bOSX\b/i],
+  'Linux': [/\bLinux\b/i],
+  // PlayStation
+  'PlayStation 4': [/\bPS4\b/i, /\bPlayStation\s*4\b/i],
+  'PlayStation 5': [/\bPS5\b/i, /\bPlayStation\s*5\b/i],
+  'PlayStation VR': [/\bPSVR\b/i, /\bPS\s*VR\b/i],
+  'PlayStation VR2': [/\bPSVR2?\b/i, /\bPS\s*VR\s*2\b/i],
+  // Xbox
+  'Xbox One': [/\bXbox\s*One\b/i, /\bXB1\b/i, /\bXBOX1\b/i],
+  'Xbox Series X|S': [/\bXbox\s*Series\b/i, /\bXSX\b/i, /\bXSS\b/i],
+  // Nintendo
+  'Nintendo Switch': [/\bSwitch\b/i, /\bNSW\b/i, /\bNintendo\s*Switch\b/i],
+};
+
+/**
+ * Detect platform from release title
+ * Returns the detected platform or null if none found
+ */
+export function detectReleasePlatform(releaseTitle: string): string | null {
+  for (const [platform, patterns] of Object.entries(PLATFORM_INDICATORS)) {
+    for (const pattern of patterns) {
+      if (pattern.test(releaseTitle)) {
+        return platform;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Check if two platforms are compatible (same platform family)
+ */
+export function isPlatformMatch(gamePlatform: string, releasePlatform: string): boolean {
+  // Normalize platforms for comparison
+  const normalize = (p: string) => p.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  const normalizedGame = normalize(gamePlatform);
+  const normalizedRelease = normalize(releasePlatform);
+
+  // Direct match
+  if (normalizedGame === normalizedRelease) {
+    return true;
+  }
+
+  // PC family (PC, Windows, Mac, Linux are often bundled)
+  const pcPlatforms = ['pc', 'pcwindows', 'windows', 'mac', 'linux'];
+  if (pcPlatforms.some(p => normalizedGame.includes(p)) &&
+      pcPlatforms.some(p => normalizedRelease.includes(p))) {
+    return true;
+  }
+
+  // PlayStation family
+  const psPlatforms = ['playstation', 'ps4', 'ps5', 'psvr'];
+  if (psPlatforms.some(p => normalizedGame.includes(p)) &&
+      psPlatforms.some(p => normalizedRelease.includes(p))) {
+    return true;
+  }
+
+  // Xbox family
+  const xboxPlatforms = ['xbox', 'xb1', 'xsx', 'xss'];
+  if (xboxPlatforms.some(p => normalizedGame.includes(p)) &&
+      xboxPlatforms.some(p => normalizedRelease.includes(p))) {
+    return true;
+  }
+
+  // Nintendo family
+  const nintendoPlatforms = ['switch', 'nsw', 'nintendo'];
+  if (nintendoPlatforms.some(p => normalizedGame.includes(p)) &&
+      nintendoPlatforms.some(p => normalizedRelease.includes(p))) {
+    return true;
+  }
+
+  return false;
+}

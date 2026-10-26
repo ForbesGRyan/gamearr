@@ -1,0 +1,39 @@
+import { describe, expect, test } from 'bun:test';
+import { platformKey, isSamePlatform, platformFamily, platformLabel, detectReleasePlatform, isPlatformMatch } from '../../src/shared/platform';
+
+describe('platformKey', () => {
+  test('collapses PC spellings', () => {
+    for (const p of ['PC', 'pc', 'PC (Microsoft Windows)', 'PC (Windows)', 'Windows', 'macOS', 'Mac', 'Linux']) expect(platformKey(p)).toBe('pc');
+  });
+  test('lowercases others', () => expect(platformKey(' Nintendo Switch ')).toBe('nintendo switch'));
+  test('empty', () => { expect(platformKey(undefined)).toBe(''); expect(platformKey('')).toBe(''); });
+  test('isSamePlatform', () => {
+    expect(isSamePlatform('PC', 'PC (Microsoft Windows)')).toBe(true);
+    expect(isSamePlatform('PlayStation 4', 'PlayStation 5')).toBe(false);
+  });
+});
+
+describe('platformFamily / platformLabel', () => {
+  test.each([
+    ['PC (Microsoft Windows)', 'pc', 'PC'], ['Nintendo Switch', 'nintendo', 'Switch'],
+    ['Wii U', 'nintendo', 'Wii U'], ['PlayStation 4', 'playstation', 'PS4'],
+    ['PlayStation 5', 'playstation', 'PS5'], ['Xbox Series X|S', 'xbox', 'Series X|S'],
+    ['Xbox One', 'xbox', 'Xbox One'], ['Sega Saturn', 'other', 'Sega Saturn'],
+  ])('%s', (name, family, label) => {
+    expect(platformFamily(name)).toBe(family as any);
+    expect(platformLabel(name)).toBe(label);
+  });
+  test('truncates long unknown names', () => expect(platformLabel('Super Long Platform Name Here')).toBe('Super Long Pla…'));
+});
+
+describe('detectReleasePlatform / isPlatformMatch (moved, unchanged)', () => {
+  test('detects', () => {
+    expect(detectReleasePlatform('Hades NSW-VENOM')).toBe('Nintendo Switch');
+    expect(detectReleasePlatform('Bloodborne PS4-DUPLEX')).toBe('PlayStation 4');
+    expect(detectReleasePlatform('Hades-RUNE')).toBeNull();
+  });
+  test('family match', () => {
+    expect(isPlatformMatch('PC (Microsoft Windows)', 'PC')).toBe(true);
+    expect(isPlatformMatch('Nintendo Switch', 'PC')).toBe(false);
+  });
+});
