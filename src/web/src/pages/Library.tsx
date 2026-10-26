@@ -9,6 +9,7 @@ import MatchFolderModal from '../components/MatchFolderModal';
 import ConfirmModal from '../components/ConfirmModal';
 import { api, SteamGame, GogGame } from '../api/client';
 import { SUCCESS_MESSAGE_TIMEOUT_MS } from '../utils/constants';
+import { libraryPlatformMatchRank } from '../../../shared/platform';
 import {
   useLibraryScanCount,
   useLibraryHealthCount,
@@ -436,17 +437,17 @@ function Library() {
 
       let suggestionWithPlatform = suggestion;
       if (targetPlatform && suggestion.platforms && suggestion.platforms.length > 0) {
-        const matchingPlatform = suggestion.platforms.find(p =>
-          p.toLowerCase().includes(targetPlatform!.toLowerCase()) ||
-          targetPlatform!.toLowerCase().includes(p.toLowerCase().replace(/[^a-z]/g, ''))
-        );
+        // Best match by shared rank (exact > same key > same family/short label)
+        const matchingPlatform = suggestion.platforms
+          .map(p => ({ p, rank: libraryPlatformMatchRank(targetPlatform, p) }))
+          .filter(c => c.rank > 0)
+          .sort((a, b) => b.rank - a.rank)[0]?.p;
         if (matchingPlatform) {
           suggestionWithPlatform = { ...suggestion, platforms: [matchingPlatform] };
         }
       } else if (suggestion.platforms && suggestion.platforms.length > 0) {
-        const pcPlatform = suggestion.platforms.find(p =>
-          p.toLowerCase().includes('pc') || p.toLowerCase().includes('windows')
-        );
+        // No library platform: prefer the Windows PC entry
+        const pcPlatform = suggestion.platforms.find(p => libraryPlatformMatchRank('PC', p) >= 2);
         if (pcPlatform) {
           suggestionWithPlatform = { ...suggestion, platforms: [pcPlatform] };
         }

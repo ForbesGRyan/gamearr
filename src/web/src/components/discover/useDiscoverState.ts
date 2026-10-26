@@ -7,7 +7,7 @@ import { api } from '../../api/client';
 import { unwrap } from '../../queries/unwrap';
 import { SUCCESS_MESSAGE_TIMEOUT_MS } from '../../utils/constants';
 import { pickPreferredPlatform } from '../../utils/platform';
-import { platformKey } from '../../../../shared/platform';
+import { detectReleasePlatform, platformFamily, platformKey } from '../../../../shared/platform';
 import {
   usePopularityTypes,
   usePopularGames,
@@ -395,10 +395,22 @@ export function useDiscoverState() {
 
     setIsAddingToLibrary(true);
     try {
+      // Pick the IGDB platform the torrent is for (exact key, then family); undefined lets the server choose
+      let platform: string | undefined;
+      const detected = detectReleasePlatform(selectedTorrent.title);
+      if (detected) {
+        const platforms = selectedGame.platforms ?? [];
+        const family = platformFamily(detected);
+        platform =
+          platforms.find(p => platformKey(p) === platformKey(detected)) ??
+          (family !== 'other' ? platforms.find(p => platformFamily(p) === family) : undefined);
+      }
+
       let gameId: number | null = null;
       try {
         const added = await addGameMutation.mutateAsync({
           igdbId: selectedGame.igdbId,
+          platform,
           monitored: true,
         });
         gameId = added.id;
@@ -415,7 +427,10 @@ export function useDiscoverState() {
           queryKey: queryKeys.games.list(),
           queryFn: async () => unwrap(await api.getGames()),
         });
-        const existingGame = games.find(g => g.igdbId === selectedGame.igdbId);
+        const targetKey = platformKey(platform ?? 'PC');
+        const sameGame = games.filter(g => g.igdbId === selectedGame.igdbId);
+        const existingGame =
+          sameGame.find(g => platformKey(g.platform) === targetKey) ?? (platform ? undefined : sameGame[0]);
         if (!existingGame) {
           setError('Failed to find game');
           return;
