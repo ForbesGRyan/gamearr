@@ -115,7 +115,9 @@ export class RssSync {
       logger.info(`${isDryRun ? '[DRY-RUN] ' : ''}Found ${wantedGames.length} wanted games`);
 
       // Get configured categories for filtering
-      const categories = await settingsService.getProwlarrCategories();
+      const categories = await settingsService.getProwlarrCategoriesForPlatforms(
+        wantedGames.map((g) => g.platform),
+      );
 
       // Fetch RSS releases from Prowlarr
       const releases = await prowlarrClient.getRssReleases({

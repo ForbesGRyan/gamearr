@@ -147,7 +147,7 @@ indexers.get('/torrents', async (c) => {
     }
 
     // User-provided query - text search
-    const releases = await indexerService.manualSearch(query);
+    const releases = await indexerService.manualSearch(query, undefined);
 
     // Filter by age
     const now = new Date();

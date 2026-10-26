@@ -1,6 +1,13 @@
 import StoreSelector from '../StoreSelector';
 import LibrarySelector from '../LibrarySelector';
 import { SearchMode } from './SearchTabs';
+import { KNOWN_PLATFORMS, platformKey } from '../../../../shared/platform';
+
+// "PC" plus every known platform outside the PC family
+const RELEASE_PLATFORM_OPTIONS: string[] = [
+  'PC',
+  ...KNOWN_PLATFORMS.filter((p) => platformKey(p) !== 'pc'),
+];
 
 interface SearchFormProps {
   query: string;
@@ -12,6 +19,8 @@ interface SearchFormProps {
   onStoresChange: (stores: string[]) => void;
   selectedLibraryId: number | null;
   onLibraryChange: (libraryId: number | null) => void;
+  releasePlatform: string;
+  onReleasePlatformChange: (platform: string) => void;
 }
 
 function SearchForm({
@@ -24,6 +33,8 @@ function SearchForm({
   onStoresChange,
   selectedLibraryId,
   onLibraryChange,
+  releasePlatform,
+  onReleasePlatformChange,
 }: SearchFormProps) {
   return (
     <form onSubmit={onSubmit} className="mb-6">
@@ -62,6 +73,27 @@ function SearchForm({
           {isLoading ? 'Searching...' : 'Search'}
         </button>
       </div>
+
+      {/* Releases mode options */}
+      {searchMode === 'releases' && (
+        <div className="mt-4">
+          <label htmlFor="release-platform" className="block text-sm text-gray-300 mb-1">
+            Platform
+          </label>
+          <select
+            id="release-platform"
+            value={releasePlatform}
+            onChange={(e) => onReleasePlatformChange(e.target.value)}
+            className="bg-gray-800 rounded border border-gray-700 focus:border-blue-500 focus:outline-none px-3 py-2"
+          >
+            {RELEASE_PLATFORM_OPTIONS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Games mode options */}
       {searchMode === 'games' && (

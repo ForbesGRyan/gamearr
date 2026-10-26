@@ -74,7 +74,8 @@ export const queryKeys = {
   search: {
     all: ['search'] as const,
     games: (query: string) => [...queryKeys.search.all, 'games', query] as const,
-    releases: (query: string) => [...queryKeys.search.all, 'releases', query] as const,
+    releases: (query: string, platform?: string) =>
+      [...queryKeys.search.all, 'releases', query, platform ?? null] as const,
     releasesForGame: (gameId: number) =>
       [...queryKeys.search.all, 'releases', 'game', gameId] as const,
   },

@@ -53,6 +53,7 @@ function Search() {
   const [selectedLibraries, setSelectedLibraries] = useState<Record<number, number | null>>({});
 
   // Releases search state
+  const [releasePlatform, setReleasePlatform] = useState<string>('PC');
   const [sortField, setSortField] = useState<SortField>('seeders');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [isGameModalOpen, setIsGameModalOpen] = useState(false);
@@ -63,6 +64,7 @@ function Search() {
   });
   const releasesSearchQuery = useManualSearchReleases(submittedQuery, {
     enabled: searchMode === 'releases' && submittedQuery.trim().length > 0,
+    platform: releasePlatform,
   });
 
   const addGameMutation = useAddGame();
@@ -212,6 +214,8 @@ function Search() {
         onStoresChange={setSelectedStores}
         selectedLibraryId={selectedLibraryId}
         onLibraryChange={setSelectedLibraryId}
+        releasePlatform={releasePlatform}
+        onReleasePlatformChange={setReleasePlatform}
       />
 
       {error && <ErrorMessage message={error} />}

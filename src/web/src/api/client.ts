@@ -794,8 +794,9 @@ class ApiClient {
     return this.request<Release[]>(`/search/releases/${gameId}`);
   }
 
-  async manualSearchReleases(query: string): Promise<ApiResponse<Release[]>> {
-    return this.request<Release[]>(`/search/releases?q=${encodeURIComponent(query)}`);
+  async manualSearchReleases(query: string, platform?: string): Promise<ApiResponse<Release[]>> {
+    const platformParam = platform ? `&platform=${encodeURIComponent(platform)}` : '';
+    return this.request<Release[]>(`/search/releases?q=${encodeURIComponent(query)}${platformParam}`);
   }
 
   // Downloads

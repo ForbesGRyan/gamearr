@@ -114,10 +114,12 @@ search.get('/releases', async (c) => {
     return c.json({ success: false, error: 'Query parameter "q" is required', code: ErrorCode.VALIDATION_ERROR }, 400);
   }
 
-  logger.info(`GET /api/v1/search/releases?q=${query}`);
+  const platform = c.req.query('platform') || undefined;
+
+  logger.info(`GET /api/v1/search/releases?q=${query}${platform ? `&platform=${platform}` : ''}`);
 
   try {
-    const releases = await indexerService.manualSearch(query);
+    const releases = await indexerService.manualSearch(query, platform);
     return c.json({
       success: true,
       data: releases,

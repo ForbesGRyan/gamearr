@@ -1,5 +1,6 @@
 import { prowlarrClient } from '../integrations/prowlarr/ProwlarrClient';
 import { settingsService } from './SettingsService';
+import { gameRepository } from '../repositories/GameRepository';
 import { semanticSearchService } from './SemanticSearchService';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import type { Game } from '../db/schema';
@@ -30,8 +31,8 @@ export class IndexerService {
     // Build search query
     const searchQuery = this.buildSearchQuery(game);
 
-    // Get configured categories
-    const categories = await settingsService.getProwlarrCategories();
+    // Get categories for the game's platform (PC uses the global selection)
+    const categories = await settingsService.getProwlarrCategoriesForPlatform(game.platform);
 
     // Get update/patch handling settings
     const updatePatchHandling = await settingsService.getUpdatePatchHandling();
@@ -75,7 +76,7 @@ export class IndexerService {
   /**
    * Manual search with custom query
    */
-  async manualSearch(query: string): Promise<ReleaseSearchResult[]> {
+  async manualSearch(query: string, platform?: string): Promise<ReleaseSearchResult[]> {
     if (!prowlarrClient.isConfigured()) {
       throw new NotConfiguredError('Prowlarr');
     }
@@ -86,8 +87,10 @@ export class IndexerService {
     const normalizedQuery = this.normalizeSearchQuery(query);
     logger.info(`Normalized search query: ${normalizedQuery}`);
 
-    // Get configured categories
-    const categories = await settingsService.getProwlarrCategories();
+    // Platform-specific categories when given, otherwise the global selection
+    const categories = platform
+      ? await settingsService.getProwlarrCategoriesForPlatform(platform)
+      : await settingsService.getProwlarrCategories();
 
     // Search with configured category filters
     return prowlarrClient.searchReleases({
@@ -114,7 +117,10 @@ export class IndexerService {
       throw new NotConfiguredError('Prowlarr');
     }
 
-    const categories = await settingsService.getProwlarrCategories();
+    const monitored = await gameRepository.findMonitored();
+    const categories = await settingsService.getProwlarrCategoriesForPlatforms(
+      monitored.map((g) => g.platform),
+    );
     const cutoff = new Date(Date.now() - maxAgeDays * 24 * 60 * 60 * 1000);
 
     const seen = new Set<string>();
