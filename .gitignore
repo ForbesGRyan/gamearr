@@ -67,3 +67,5 @@ config/
 
 # Git worktrees
 .worktrees/
+
+.superpowers/
