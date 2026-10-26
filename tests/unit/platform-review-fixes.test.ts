@@ -4,7 +4,7 @@ import { libraryService } from '../../src/server/services/LibraryService';
 import { gameRepository } from '../../src/server/repositories/GameRepository';
 import { gameStoreRepository } from '../../src/server/repositories/GameStoreRepository';
 import { ConflictError } from '../../src/server/utils/errors';
-import { platformSlug } from '../../src/shared/platform';
+import { platformSlug, platformKey, pickPreferredPlatform } from '../../src/shared/platform';
 
 const spies: Array<{ mockRestore: () => void }> = [];
 afterEach(() => {
@@ -21,6 +21,25 @@ describe('platformSlug', () => {
     expect(platformSlug('PC Engine')).toBe('pc-engine');
     expect(platformSlug('Wii U')).toBe('wii-u');
     expect(platformSlug('PlayStation 5')).toBe('playstation-5');
+  });
+});
+
+describe('platformKey Windows spellings', () => {
+  test('Microsoft Windows is pc; Windows Phone / Mixed Reality are not', () => {
+    expect(platformKey('Microsoft Windows')).toBe('pc');
+    expect(platformKey('Windows')).toBe('pc');
+    expect(platformKey('Windows Phone')).not.toBe('pc');
+    expect(platformKey('Windows Mixed Reality')).not.toBe('pc');
+    expect(platformKey('PC Engine')).not.toBe('pc');
+  });
+});
+
+describe('pickPreferredPlatform (shared)', () => {
+  test('prefers Windows PC, not PC Engine / Windows Phone / Linux', () => {
+    expect(pickPreferredPlatform(['PC Engine', 'Linux', 'PC (Microsoft Windows)'])).toBe('PC (Microsoft Windows)');
+    expect(pickPreferredPlatform(['Windows Phone', 'Mac'])).toBe('Windows Phone');
+    expect(pickPreferredPlatform(['Microsoft Windows', 'Linux'])).toBe('Microsoft Windows');
+    expect(pickPreferredPlatform([])).toBeUndefined();
   });
 });
 
@@ -71,6 +90,15 @@ describe('findByPlatformAndSlug', () => {
     rows = [{ id: 1, title: 'X', platform: 'Wii U' }, { id: 2, title: 'X', platform: 'Wii' }];
     expect((await gameService.findByPlatformAndSlug('wii', 'x'))?.id).toBe(2);
     expect((await gameService.findByPlatformAndSlug('wii-u', 'x'))?.id).toBe(1);
+  });
+
+  test('legacy /game/pc/<slug> links still resolve for platforms containing pc or windows', async () => {
+    rows = [{ id: 5, title: 'X', platform: 'PC Engine' }];
+    expect((await gameService.findByPlatformAndSlug('pc', 'x'))?.id).toBe(5);
+    rows = [{ id: 6, title: 'X', platform: 'Windows Phone' }];
+    expect((await gameService.findByPlatformAndSlug('pc', 'x'))?.id).toBe(6);
+    rows = [{ id: 7, title: 'X', platform: 'Wii U' }];
+    expect(await gameService.findByPlatformAndSlug('pc', 'x')).toBeUndefined();
   });
 
   test('pc slug matches any Windows PC spelling but not Mac/Linux', async () => {

@@ -15,7 +15,7 @@ import type { Game, NewGame, Release, DownloadHistory } from '../db/schema';
 import type { GameSearchResult } from '../integrations/igdb/types';
 import type { GameWithStores, GameStoreInfo, GameFolderInfo } from '../../shared/types';
 import { logger } from '../utils/logger';
-import { isSamePlatform, platformKey, platformLabel, platformSlug, libraryPlatformMatchRank } from '../../shared/platform';
+import { isSamePlatform, platformKey, platformLabel, platformSlug, libraryPlatformMatchRank, pickPreferredPlatform } from '../../shared/platform';
 import { libraryService } from './LibraryService';
 import { NotConfiguredError, NotFoundError, ConflictError } from '../utils/errors';
 
@@ -592,9 +592,7 @@ export class GameService {
    * (Mac/Linux share the 'pc' key but are not the default PC platform).
    */
   private pickPreferredPlatform(platforms?: string[]): string | undefined {
-    if (!platforms || platforms.length === 0) return undefined;
-    const pc = platforms.find(p => platformKey(p) === 'pc' && libraryPlatformMatchRank('PC', p) >= 2);
-    return pc || platforms[0];
+    return pickPreferredPlatform(platforms);
   }
 
   /**
@@ -650,6 +648,15 @@ export class GameService {
     // Fallback: legacy/alias PC slugs (e.g. "windows") match Windows PC entries
     if (!matchedGame && platformKey(urlSlug.replace(/-/g, ' ')) === 'pc') {
       matchedGame = gamesWithSlug.find(game => platformSlug(game.platform) === 'pc');
+    }
+
+    // Legacy main-era links: /game/pc/<slug> resolved any platform containing "pc" or "windows"
+    // (PC Engine, PC-FX, Windows Phone, ...). Last resort so old links keep working.
+    if (!matchedGame && urlSlug === 'pc') {
+      matchedGame = gamesWithSlug.find(game => {
+        const lower = game.platform.toLowerCase();
+        return lower.includes('pc') || lower.includes('windows');
+      });
     }
 
     if (!matchedGame) {

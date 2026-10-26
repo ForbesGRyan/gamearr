@@ -33,7 +33,7 @@ function isPcFamily(lower: string): boolean {
     lower === 'pc' ||
     lower.startsWith('pc (') ||
     lower.startsWith('pc(') ||
-    ['windows', 'mac', 'macos', 'linux'].includes(lower)
+    ['windows', 'microsoft windows', 'mac', 'macos', 'linux'].includes(lower)
   );
 }
 
@@ -102,7 +102,7 @@ export function platformLabel(platform: string): string {
  */
 export function platformSlug(platform: string): string {
   const lower = (platform ?? '').trim().toLowerCase();
-  if (isWindowsPcSpelling(lower) || lower === 'microsoft windows') return 'pc';
+  if (isWindowsPcSpelling(lower)) return 'pc';
   return lower
     .replace(/[()]/g, '')
     .replace(/\s+/g, '-')
@@ -111,7 +111,25 @@ export function platformSlug(platform: string): string {
 }
 
 function isWindowsPcSpelling(lower: string): boolean {
-  return lower === 'pc' || lower === 'windows' || lower.startsWith('pc (') || lower.startsWith('pc(');
+  return (
+    lower === 'pc' ||
+    lower === 'windows' ||
+    lower === 'microsoft windows' ||
+    lower.startsWith('pc (') ||
+    lower.startsWith('pc(')
+  );
+}
+
+/**
+ * Pick the preferred platform from an IGDB platform list.
+ * Gamearr is PC-focused, so prefer a Windows PC entry when present
+ * (Mac/Linux share the 'pc' key but are not the default PC platform);
+ * otherwise fall back to the first listed platform.
+ */
+export function pickPreferredPlatform(platforms?: string[]): string | undefined {
+  if (!platforms || platforms.length === 0) return undefined;
+  const pc = platforms.find(p => platformKey(p) === 'pc' && libraryPlatformMatchRank('PC', p) >= 2);
+  return pc || platforms[0];
 }
 
 /**
