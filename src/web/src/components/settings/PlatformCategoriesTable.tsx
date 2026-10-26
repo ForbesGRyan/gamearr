@@ -120,7 +120,12 @@ export default function PlatformCategoriesTable() {
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {CONSOLE_CATEGORIES.map((category) => {
+                {[
+                  ...CONSOLE_CATEGORIES,
+                  ...effective
+                    .filter((id) => !CONSOLE_CATEGORIES.some((c) => c.id === id))
+                    .map((id) => ({ id, name: 'custom' })),
+                ].map((category) => {
                   const checked = effective.includes(category.id);
                   return (
                     <label
