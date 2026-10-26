@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { platformKey, platformLabel } from '../../../../shared/platform';
 import type { GameRow } from './libraryColumns';
 
 export function useLibraryFilterOptions(games: GameRow[]) {
@@ -23,5 +24,14 @@ export function useLibraryFilterOptions(games: GameRow[]) {
     return Array.from(s).sort();
   }, [games]);
 
-  return { allGenres, allGameModes, allStores };
+  const allPlatforms = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const g of games) {
+      const key = platformKey(g.platform);
+      if (key && !labels.has(key)) labels.set(key, platformLabel(g.platform));
+    }
+    return Array.from(labels.keys()).sort((a, b) => labels.get(a)!.localeCompare(labels.get(b)!, undefined, { sensitivity: 'base' }));
+  }, [games]);
+
+  return { allGenres, allGameModes, allStores, allPlatforms };
 }

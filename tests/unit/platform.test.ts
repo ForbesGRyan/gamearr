@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { platformKey, isSamePlatform, platformFamily, platformLabel, detectReleasePlatform, isPlatformMatch, libraryPlatformMatchRank } from '../../src/shared/platform';
+import { platformKey, isSamePlatform, platformFamily, platformLabel, detectReleasePlatform, isPlatformMatch, libraryPlatformMatchRank, matchesPlatformFilter } from '../../src/shared/platform';
 
 describe('platformKey', () => {
   test('collapses PC spellings', () => {
@@ -64,5 +64,20 @@ describe('libraryPlatformMatchRank', () => {
   test('empty', () => {
     expect(libraryPlatformMatchRank(null, 'PC')).toBe(0);
     expect(libraryPlatformMatchRank('  ', 'PC')).toBe(0);
+  });
+});
+
+describe('matchesPlatformFilter', () => {
+  test('include groups PC spellings', () => {
+    expect(matchesPlatformFilter('PC (Microsoft Windows)', ['pc'])).toBe(true);
+  });
+  test('exclude', () => {
+    expect(matchesPlatformFilter('Nintendo Switch', ['!nintendo switch'])).toBe(false);
+  });
+  test('empty', () => {
+    expect(matchesPlatformFilter('PC', [])).toBe(true);
+  });
+  test('include miss', () => {
+    expect(matchesPlatformFilter('PlayStation 4', ['pc'])).toBe(false);
   });
 });

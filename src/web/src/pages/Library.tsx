@@ -77,6 +77,7 @@ function Library() {
     allGenres,
     allGameModes,
     allStores,
+    allPlatforms,
     isLoading,
     error,
     setError,
@@ -715,6 +716,7 @@ function Library() {
           allGenres={allGenres}
           allGameModes={allGameModes}
           allStores={allStores}
+          allPlatforms={allPlatforms}
           libraries={libraries}
           filteredCount={filteredCount}
           totalCount={games.length}

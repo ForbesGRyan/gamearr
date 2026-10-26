@@ -12,6 +12,7 @@ interface LibraryGamesFilterProps {
   allGenres: string[];
   allGameModes: string[];
   allStores: string[];
+  allPlatforms: string[];
   libraries: LibraryInfo[];
   filteredCount: number;
   totalCount: number;
@@ -47,6 +48,7 @@ export function LibraryGamesFilter({
   allGenres,
   allGameModes,
   allStores,
+  allPlatforms,
   libraries,
   filteredCount,
   totalCount,
@@ -120,6 +122,7 @@ export function LibraryGamesFilter({
               allGenres={allGenres}
               allGameModes={allGameModes}
               allStores={allStores}
+              allPlatforms={allPlatforms}
               libraries={libraries}
             />
           </div>

@@ -23,7 +23,7 @@ import { queryKeys } from '../../queries/keys';
 import { getGameSlugs } from '../../utils/slug';
 
 import {
-  DEFAULT_HIDDEN_COLUMNS,
+  DEFAULT_COLUMN_VISIBILITY,
   gameGlobalFilterFn,
   libraryColumns,
   type GameRow,
@@ -49,14 +49,14 @@ function safeParseJsonArray(json: string | null | undefined): string[] {
 }
 
 function loadColumnVisibility(): VisibilityState {
-  if (typeof window === 'undefined') return { ...DEFAULT_HIDDEN_COLUMNS };
+  if (typeof window === 'undefined') return { ...DEFAULT_COLUMN_VISIBILITY };
   try {
     const saved = localStorage.getItem(COLUMN_VIS_KEY);
-    if (!saved) return { ...DEFAULT_HIDDEN_COLUMNS };
+    if (!saved) return { ...DEFAULT_COLUMN_VISIBILITY };
     const parsed = JSON.parse(saved) as VisibilityState;
-    return { ...DEFAULT_HIDDEN_COLUMNS, ...parsed };
+    return { ...DEFAULT_COLUMN_VISIBILITY, ...parsed };
   } catch {
-    return { ...DEFAULT_HIDDEN_COLUMNS };
+    return { ...DEFAULT_COLUMN_VISIBILITY };
   }
 }
 
@@ -300,7 +300,7 @@ export function useLibraryTable() {
 
   // ---- Filter option lists (derived from UNFILTERED data) ----
 
-  const { allGenres, allGameModes, allStores } = useLibraryFilterOptions(games);
+  const { allGenres, allGameModes, allStores, allPlatforms } = useLibraryFilterOptions(games);
 
   // ---- Bulk actions ----
 
@@ -359,6 +359,7 @@ export function useLibraryTable() {
     allGenres,
     allGameModes,
     allStores,
+    allPlatforms,
     isLoading,
     error,
     setError: setErrorOverride,

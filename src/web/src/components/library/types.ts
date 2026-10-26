@@ -108,6 +108,7 @@ export interface Filters {
   gameModes: string[];
   libraryId: number | 'all';
   stores: string[];
+  platforms: string[];
 }
 
 export interface SteamGame {

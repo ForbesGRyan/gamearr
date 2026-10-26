@@ -60,6 +60,25 @@ export function platformFamily(platform: string): PlatformFamily {
   return 'other';
 }
 
+/**
+ * Library platform filter. Values are platform keys; a "!" prefix excludes.
+ * Same semantics as the other chip filters: any exclude match rejects,
+ * no includes accepts, otherwise any include must match.
+ */
+export function matchesPlatformFilter(gamePlatform: string, filterValue: string[]): boolean {
+  if (!filterValue?.length) return true;
+  const key = platformKey(gamePlatform);
+  const includes: string[] = [];
+  const excludes: string[] = [];
+  for (const v of filterValue) {
+    if (v.startsWith('!')) excludes.push(v.slice(1));
+    else includes.push(v);
+  }
+  if (excludes.includes(key)) return false;
+  if (includes.length === 0) return true;
+  return includes.includes(key);
+}
+
 /** Short display label for badges */
 export function platformLabel(platform: string): string {
   const key = platformKey(platform);

@@ -37,6 +37,7 @@ interface RawSearch {
   modes?: string;
   library?: number;
   stores?: string;
+  platforms?: string;
 }
 
 // Map the URL `sort` value (uses 'store') to the internal column id ('stores').
@@ -129,8 +130,10 @@ export function useUrlSyncedTableState() {
     }
     const stores = parseArrayParam(search.stores);
     if (stores.length) filters.push({ id: 'stores', value: stores });
+    const platforms = parseArrayParam(search.platforms);
+    if (platforms.length) filters.push({ id: 'platform', value: platforms });
     return filters;
-  }, [search.status, search.monitored, search.genres, search.modes, search.library, search.stores]);
+  }, [search.status, search.monitored, search.genres, search.modes, search.library, search.stores, search.platforms]);
 
   const onColumnFiltersChange = useCallback(
     (updater: Updater<ColumnFiltersState>) => {
@@ -147,6 +150,7 @@ export function useUrlSyncedTableState() {
           return typeof v === 'string' ? parseInt(v, 10) : (v as number);
         })(),
         stores: serializeArrayParam((find('stores') as string[] | undefined) ?? []),
+        platforms: serializeArrayParam((find('platform') as string[] | undefined) ?? []),
         page: null, // reset to page 1 on filter change
       });
     },
