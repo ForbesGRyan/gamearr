@@ -45,6 +45,7 @@ export interface PopularGame {
   popularityType: number;
   rank: number;
   inLibrary: boolean;
+  libraryPlatforms: string[];
 }
 
 export interface TorrentRelease {

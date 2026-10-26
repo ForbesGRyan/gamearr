@@ -1,5 +1,6 @@
 import { PopularGame, MultiplayerInfo } from './types';
 import { pickPreferredPlatform } from '../../utils/platform';
+import { platformKey, platformLabel } from '../../../../shared/platform';
 
 interface GameCardProps {
   popularGame: PopularGame;
@@ -18,9 +19,18 @@ export default function GameCard({
   onAddToLibrary,
   getMultiplayerBadges,
 }: GameCardProps) {
-  const { game, rank, inLibrary } = popularGame;
+  const { game, rank } = popularGame;
+  const libraryPlatforms = popularGame.libraryPlatforms ?? [];
+  const inLibrary = libraryPlatforms.length > 0;
   const platforms = game.platforms ?? [];
-  const displayPlatform = selectedPlatform || pickPreferredPlatform(platforms);
+  const ownedKeys = new Set(libraryPlatforms.map(platformKey));
+  // Platforms still available to add (not already owned, compared by platformKey)
+  const addablePlatforms = platforms.filter((p) => !ownedKeys.has(platformKey(p)));
+  const selectedIsAddable = !!selectedPlatform && !ownedKeys.has(platformKey(selectedPlatform));
+  const displayPlatform = selectedIsAddable ? selectedPlatform : pickPreferredPlatform(addablePlatforms);
+  // Add controls stay visible while there is a platform not yet in the library
+  const canAdd = platforms.length === 0 ? !inLibrary : addablePlatforms.length > 0;
+  const libraryLabel = Array.from(new Set(libraryPlatforms.map(platformLabel))).join(', ');
 
   return (
     <div className="bg-gray-800 rounded-lg overflow-hidden hover:ring-2 hover:ring-blue-500 transition group relative">
@@ -32,7 +42,7 @@ export default function GameCard({
       {/* In Library badge */}
       {inLibrary && (
         <div className="absolute top-2 right-2 bg-green-600 text-white text-xs font-bold px-2 py-1 rounded z-10">
-          In Library
+          In Library ({libraryLabel})
         </div>
       )}
 
@@ -52,7 +62,7 @@ export default function GameCard({
 
         {/* Hover overlay with actions */}
         <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-2 p-2">
-          {!inLibrary && platforms.length > 1 && (
+          {addablePlatforms.length > 1 && (
             <select
               aria-label="Platform"
               value={displayPlatform}
@@ -60,12 +70,12 @@ export default function GameCard({
               onClick={(e) => e.stopPropagation()}
               className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white w-full focus:outline-none focus:border-blue-500"
             >
-              {platforms.map((p) => (
+              {addablePlatforms.map((p) => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
           )}
-          {!inLibrary && (
+          {canAdd && (
             <button
               onClick={onAddToLibrary}
               disabled={isAdding}

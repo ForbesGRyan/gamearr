@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { unwrap } from '../../queries/unwrap';
 import { SUCCESS_MESSAGE_TIMEOUT_MS } from '../../utils/constants';
 import { pickPreferredPlatform } from '../../utils/platform';
+import { platformKey } from '../../../../shared/platform';
 import {
   usePopularityTypes,
   usePopularGames,
@@ -43,8 +44,8 @@ export function useDiscoverState() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<Record<number, string>>({});
 
   // Optimistic in-library overlay (tracks igdbIds added in this session)
-  const [inLibraryOverrides, setInLibraryOverrides] = useState<Set<number>>(
-    () => new Set()
+  const [inLibraryOverrides, setInLibraryOverrides] = useState<Map<number, string[]>>(
+    () => new Map()
   );
 
   // Filters
@@ -105,9 +106,12 @@ export function useDiscoverState() {
   // Apply optimistic "in library" overrides without mutating cache
   const popularGames = useMemo<PopularGame[]>(() => {
     if (inLibraryOverrides.size === 0) return popularGamesData;
-    return popularGamesData.map(pg =>
-      inLibraryOverrides.has(pg.game.igdbId) ? { ...pg, inLibrary: true } : pg
-    );
+    return popularGamesData.map(pg => {
+      const added = inLibraryOverrides.get(pg.game.igdbId);
+      return added
+        ? { ...pg, inLibrary: true, libraryPlatforms: [...(pg.libraryPlatforms ?? []), ...added] }
+        : pg;
+    });
   }, [popularGamesData, inLibraryOverrides]);
 
   const trimmedTorrentSearch = torrentSearch.trim();
@@ -257,16 +261,23 @@ export function useDiscoverState() {
   const handleAddToLibrary = useCallback(async (game: GameSearchResult) => {
     setAddingGame(game.igdbId);
     try {
+      // Skip platforms already in the library so the default pick is always addable
+      const owned = new Set(
+        (popularGames.find(pg => pg.game.igdbId === game.igdbId)?.libraryPlatforms ?? []).map(platformKey)
+      );
+      const addable = (game.platforms ?? []).filter(p => !owned.has(platformKey(p)));
+      const chosen = selectedPlatforms[game.igdbId];
       const platform =
-        selectedPlatforms[game.igdbId] || pickPreferredPlatform(game.platforms);
+        (chosen && !owned.has(platformKey(chosen)) ? chosen : undefined) ||
+        pickPreferredPlatform(addable.length > 0 ? addable : game.platforms);
       await addGameMutation.mutateAsync({
         igdbId: game.igdbId,
         monitored: true,
         platform,
       });
       setInLibraryOverrides(prev => {
-        const next = new Set(prev);
-        next.add(game.igdbId);
+        const next = new Map(prev);
+        next.set(game.igdbId, [...(prev.get(game.igdbId) ?? []), platform ?? 'PC']);
         return next;
       });
       invalidatePopularGames();
@@ -278,7 +289,7 @@ export function useDiscoverState() {
     } finally {
       setAddingGame(null);
     }
-  }, [addGameMutation, invalidatePopularGames, selectedPlatforms]);
+  }, [addGameMutation, invalidatePopularGames, selectedPlatforms, popularGames]);
 
   const getPopularityTypeName = useCallback((id: number): string => {
     const type = popularityTypes.find(t => t.id === id);

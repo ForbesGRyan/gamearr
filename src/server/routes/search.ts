@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { gameService } from '../services/GameService';
 import { indexerService } from '../services/IndexerService';
 import { downloadService } from '../services/DownloadService';
-import { gameRepository } from '../repositories/GameRepository';
 import { logger } from '../utils/logger';
 import { formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
 
@@ -53,16 +52,8 @@ search.get('/games', async (c) => {
   try {
     const results = await gameService.searchIGDB(query);
 
-    // Check which games already exist in the library
-    const igdbIds = results.map(r => r.igdbId);
-    const existingGames = await gameRepository.findByIgdbIds(igdbIds);
-    const existingMap = new Map(existingGames.map(g => [g.igdbId, g.id]));
-
-    // Enrich results with existingGameId if they're already in the library
-    const enrichedResults = results.map(result => ({
-      ...result,
-      existingGameId: existingMap.get(result.igdbId) || null,
-    }));
+    // Enrich results with existingGameId / libraryPlatforms for games already in the library
+    const enrichedResults = await gameService.withLibraryState(results);
 
     return c.json({ success: true, data: enrichedResults });
   } catch (error) {
@@ -83,7 +74,7 @@ search.get('/releases/:id', async (c) => {
 
   try {
     // Get the game from repository (returns db Game type needed by searchForGame)
-    const game = await gameRepository.findById(id);
+    const game = await gameService.getRawGameById(id);
     if (!game) {
       return c.json({ success: false, error: 'Game not found', code: ErrorCode.NOT_FOUND }, 404);
     }

@@ -223,6 +223,7 @@ export interface SearchResult {
   publisher?: string;
   gameModes?: string[];
   existingGameId?: number | null;
+  libraryPlatforms?: string[];
 }
 
 interface SystemStatus {
@@ -418,6 +419,7 @@ interface PopularGame {
   popularityType: number;
   rank: number;
   inLibrary: boolean;
+  libraryPlatforms: string[];
 }
 
 export interface SteamGame {

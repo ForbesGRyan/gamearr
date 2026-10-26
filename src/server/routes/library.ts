@@ -192,8 +192,8 @@ library.post('/match', zValidator('json', matchSchema), async (c) => {
     const firstPlatform = igdbGame.platforms?.[0];
     const gamePlatform = (typeof firstPlatform === 'object' && firstPlatform !== null ? firstPlatform.name : firstPlatform) || 'PC';
 
-    // Check if game already exists
-    const existingGame = await gameService.findByIgdbId(gameIgdbId!);
+    // Check if this game already exists for the chosen platform
+    const existingGame = await gameService.findByIgdbIdAndPlatform(gameIgdbId!, gamePlatform);
 
     let game;
     let wasExisting = false;

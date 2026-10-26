@@ -122,6 +122,16 @@ export class GameRepository {
   }
 
   /**
+   * Get every entry (one per platform) for an IGDB ID
+   */
+  async findAllByIgdbId(igdbId: number): Promise<Game[]> {
+    return db
+      .select(gameFields)
+      .from(games)
+      .where(eq(games.igdbId, igdbId));
+  }
+
+  /**
    * Get games by multiple IGDB IDs (batch lookup)
    */
   async findByIgdbIds(igdbIds: number[]): Promise<Game[]> {

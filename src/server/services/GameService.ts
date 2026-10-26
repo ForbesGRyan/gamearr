@@ -15,6 +15,7 @@ import type { Game, NewGame, Release, DownloadHistory } from '../db/schema';
 import type { GameSearchResult } from '../integrations/igdb/types';
 import type { GameWithStores, GameStoreInfo, GameFolderInfo } from '../../shared/types';
 import { logger } from '../utils/logger';
+import { isSamePlatform, platformLabel } from '../../shared/platform';
 import { NotConfiguredError, NotFoundError, ConflictError } from '../utils/errors';
 
 export class GameService {
@@ -261,16 +262,17 @@ export class GameService {
    * libraryId can be specified to assign the game to a specific library
    */
   async addGameFromIGDB(igdbId: number, monitored: boolean = true, store?: string | null, libraryId?: number, status?: 'wanted' | 'downloading' | 'downloaded', platform?: string): Promise<Game> {
-    // Check if game already exists
-    const existing = await gameRepository.findByIgdbId(igdbId);
-    if (existing) {
-      throw new ConflictError('Game already exists in library');
-    }
-
     // Fetch game details from IGDB
     const igdbGame = await igdbClient.getGame(igdbId);
     if (!igdbGame) {
       throw new NotFoundError('IGDB game', igdbId);
+    }
+
+    // Check if this game already exists for the same platform
+    const finalPlatform = platform || this.pickPreferredPlatform(igdbGame.platforms) || 'PC';
+    const existing = await this.findByIgdbIdAndPlatform(igdbId, finalPlatform);
+    if (existing) {
+      throw new ConflictError(`Game already exists in library for ${platformLabel(existing.platform)}`);
     }
 
     logger.info(`Adding game to library: ${igdbGame.title}`);
@@ -294,7 +296,7 @@ export class GameService {
       title: igdbGame.title,
       slug: this.generateSlug(igdbGame.title),
       year: igdbGame.year,
-      platform: platform || this.pickPreferredPlatform(igdbGame.platforms) || 'PC',
+      platform: finalPlatform,
       store: store || null,
       monitored: shouldMonitor,
       status: gameStatus,
@@ -641,12 +643,50 @@ export class GameService {
   }
 
   /**
-   * Get all IGDB IDs in the library
-   * Returns a Set for efficient lookups
+   * Find the library entry for an IGDB ID on a specific platform
+   * (PC-family spellings are treated as the same platform)
    */
-  async getAllIgdbIds(): Promise<Set<number>> {
-    const games = await gameRepository.findAll();
-    return new Set(games.map(g => g.igdbId));
+  async findByIgdbIdAndPlatform(igdbId: number, platform: string): Promise<Game | undefined> {
+    const rows = await gameRepository.findAllByIgdbId(igdbId);
+    return rows.find(g => isSamePlatform(g.platform, platform));
+  }
+
+  /**
+   * Attach library state to IGDB search results:
+   * existingGameId (first matching entry) and libraryPlatforms (all owned platforms)
+   */
+  async withLibraryState(results: GameSearchResult[]): Promise<Array<GameSearchResult & { existingGameId: number | null; libraryPlatforms: string[] }>> {
+    const rows = await gameRepository.findByIgdbIds(results.map(r => r.igdbId));
+    return results.map(result => {
+      const matches = rows.filter(g => g.igdbId === result.igdbId);
+      return {
+        ...result,
+        existingGameId: matches[0]?.id ?? null,
+        libraryPlatforms: matches.map(g => g.platform),
+      };
+    });
+  }
+
+  /**
+   * Get the raw database game row by ID (not enriched)
+   */
+  async getRawGameById(id: number): Promise<Game | undefined> {
+    return gameRepository.findById(id);
+  }
+
+  /**
+   * Map of IGDB ID -> raw stored platform names present in the library.
+   * With no argument, covers every game.
+   */
+  async getLibraryPlatformsByIgdbId(igdbIds?: number[]): Promise<Map<number, string[]>> {
+    const games = igdbIds ? await gameRepository.findByIgdbIds(igdbIds) : await gameRepository.findAll();
+    const map = new Map<number, string[]>();
+    for (const g of games) {
+      const list = map.get(g.igdbId);
+      if (list) list.push(g.platform);
+      else map.set(g.igdbId, [g.platform]);
+    }
+    return map;
   }
 
   /**

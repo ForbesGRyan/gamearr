@@ -23,11 +23,11 @@ export class CacheService {
       try {
         const data = JSON.parse(cached.data) as PopularGame[];
         // Add inLibrary flag based on current library state
-        const libraryIgdbIds = await gameService.getAllIgdbIds();
-        return data.map(pg => ({
-          ...pg,
-          inLibrary: libraryIgdbIds.has(pg.game.igdbId),
-        }));
+        const libraryPlatforms = await gameService.getLibraryPlatformsByIgdbId();
+        return data.map(pg => {
+          const platforms = libraryPlatforms.get(pg.game.igdbId) ?? [];
+          return { ...pg, libraryPlatforms: platforms, inLibrary: platforms.length > 0 };
+        });
       } catch (error) {
         logger.error(`Failed to parse trending games cache for type ${popularityType}:`, error);
       }

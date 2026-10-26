@@ -9,6 +9,7 @@ import type { NewGame } from '../db/schema';
 import type { GogImportSSEEvent } from '../../shared/types';
 import { formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { platformKey } from '../../shared/platform';
 
 const router = new Hono();
 
@@ -184,7 +185,8 @@ router.get('/owned-games', async (c) => {
     const games = await client.getOwnedGames();
 
     // Get existing games to mark which ones are already in library with GOG store
-    const existingGames = await gameService.getAllGames();
+    // Dedupe against PC entries only (console copies of the same title are distinct)
+    const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
     const existingByTitle = new Map(existingGames.map((g) => [normalizeTitle(g.title), g]));
 
     // Enrich with import status - only mark as "already in library" if GOG store is already set
@@ -274,7 +276,8 @@ router.post('/import', async (c) => {
     const selectedGames = ownedGames.filter((g) => gameIds.includes(g.id));
 
     // Get existing games to check for duplicates
-    const existingGames = await gameService.getAllGames();
+    // Dedupe against PC entries only (console copies of the same title are distinct)
+    const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
     const existingNormalizedTitles = new Set(existingGames.map((g) => normalizeTitle(g.title)));
     const existingIgdbIds = new Set(existingGames.map((g) => g.igdbId));
 
@@ -423,7 +426,8 @@ router.post('/import-stream', async (c) => {
           const selectedGames = ownedGames.filter((g) => gameIds.includes(g.id));
 
           // Get existing games and build lookup maps
-          const existingGames = await gameService.getAllGames();
+          // Dedupe against PC entries only (console copies of the same title are distinct)
+    const existingGames = (await gameService.getAllGames()).filter((g) => platformKey(g.platform) === 'pc');
           const existingByTitle = new Map(existingGames.map((g) => [normalizeTitle(g.title), g]));
           const existingByIgdbId = new Map(existingGames.map((g) => [g.igdbId, g]));
           const processedIgdbIds = new Set<number>();

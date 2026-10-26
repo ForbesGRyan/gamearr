@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { SearchResult } from '../../api/client';
 import { GamepadIcon } from '../Icons';
 import { useLibraries } from '../../queries/libraries';
+import { platformLabel } from '../../../../shared/platform';
 
 interface GameResultCardProps {
   game: SearchResult;
@@ -53,6 +54,11 @@ function GameResultCard({
         <h3 className="font-semibold text-lg text-white">
           {game.title}
           {game.year && <span className="text-gray-400 ml-2">({game.year})</span>}
+          {game.libraryPlatforms && game.libraryPlatforms.length > 0 && (
+            <span className="ml-2 align-middle bg-green-600 text-white text-xs font-bold px-2 py-1 rounded">
+              In Library ({Array.from(new Set(game.libraryPlatforms.map(platformLabel))).join(', ')})
+            </span>
+          )}
         </h3>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1">
           {game.platforms && game.platforms.length > 0 && (

@@ -165,4 +165,7 @@ export interface PopularGame {
   popularityValue: number;
   popularityType: number;
   rank: number;
+  // Added at request time from library state
+  libraryPlatforms?: string[];
+  inLibrary?: boolean;
 }
