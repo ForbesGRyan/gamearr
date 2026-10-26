@@ -2,6 +2,7 @@ import { libraryRepository } from '../repositories/LibraryRepository';
 import { settingsService } from './SettingsService';
 import { type Library, type NewLibrary } from '../db/schema';
 import { logger } from '../utils/logger';
+import { libraryPlatformMatchRank } from '../../shared/platform';
 import * as fsPromises from 'fs/promises';
 import * as path from 'path';
 
@@ -46,13 +47,6 @@ export class LibraryService {
   async getLibraryByPath(libraryPath: string): Promise<Library | undefined> {
     const normalizedPath = this.normalizePath(libraryPath);
     return libraryRepository.findByPath(normalizedPath);
-  }
-
-  /**
-   * Get libraries by platform
-   */
-  async getLibrariesByPlatform(platform: string): Promise<Library[]> {
-    return libraryRepository.findByPlatform(platform);
   }
 
   /**
@@ -315,14 +309,16 @@ export class LibraryService {
    * Get library for a game based on platform matching or default
    */
   async getLibraryForGame(platform?: string): Promise<Library | undefined> {
-    // First try to match by platform
+    // First try to match by platform: best match rank, then highest priority
     if (platform) {
-      const platformLibraries = await libraryRepository.findByPlatform(platform);
-      const downloadEnabled = platformLibraries.filter(l => l.downloadEnabled);
-      if (downloadEnabled.length > 0) {
-        // Return highest priority platform-matched library
-        downloadEnabled.sort((a, b) => b.priority - a.priority);
-        return downloadEnabled[0];
+      const all = await libraryRepository.findAll();
+      const candidates = all
+        .filter(l => l.downloadEnabled)
+        .map(l => ({ library: l, rank: libraryPlatformMatchRank(l.platform, platform) }))
+        .filter(c => c.rank > 0);
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.rank - a.rank || b.library.priority - a.library.priority);
+        return candidates[0].library;
       }
     }
 

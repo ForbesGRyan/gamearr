@@ -12,6 +12,7 @@ import {
   useTestLibraryPath,
 } from '../../queries/settings';
 import { ApiError } from '../../queries/unwrap';
+import { KNOWN_PLATFORMS } from '../../../../shared/platform';
 
 interface LibraryFormData {
   name: string;
@@ -269,16 +270,24 @@ export default function LibrariesTab() {
                 <label htmlFor="library-platform" className="block text-sm text-gray-400 mb-1">
                   Platform
                 </label>
-                <input
+                <select
                   id="library-platform"
-                  type="text"
                   value={formData.platform}
                   onChange={(e) => setFormData({ ...formData, platform: e.target.value })}
-                  placeholder="e.g., PC, PlayStation, Nintendo Switch"
                   className="w-full px-4 py-3 md:py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-base"
-                />
+                >
+                  <option value="">Any</option>
+                  {formData.platform && !KNOWN_PLATFORMS.includes(formData.platform) && (
+                    <option value={formData.platform}>{formData.platform}</option>
+                  )}
+                  {KNOWN_PLATFORMS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  Optional tag for filtering games by platform
+                  Downloads for this platform (or its family) are routed here. Any = fallback for all platforms.
                 </p>
               </div>
             </div>

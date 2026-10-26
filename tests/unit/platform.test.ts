@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { platformKey, isSamePlatform, platformFamily, platformLabel, detectReleasePlatform, isPlatformMatch } from '../../src/shared/platform';
+import { platformKey, isSamePlatform, platformFamily, platformLabel, detectReleasePlatform, isPlatformMatch, libraryPlatformMatchRank } from '../../src/shared/platform';
 
 describe('platformKey', () => {
   test('collapses PC spellings', () => {
@@ -46,5 +46,23 @@ describe('detectReleasePlatform / isPlatformMatch (moved, unchanged)', () => {
   test('family match', () => {
     expect(isPlatformMatch('PC (Microsoft Windows)', 'PC')).toBe(true);
     expect(isPlatformMatch('Nintendo Switch', 'PC')).toBe(false);
+  });
+});
+
+describe('libraryPlatformMatchRank', () => {
+  test('exact', () => expect(libraryPlatformMatchRank('Nintendo Switch', 'Nintendo Switch')).toBe(3));
+  test('pc key', () => expect(libraryPlatformMatchRank('PC', 'PC (Microsoft Windows)')).toBe(2));
+  test('matches short name by family', () => {
+    expect(libraryPlatformMatchRank('Switch', 'Nintendo Switch')).toBeGreaterThanOrEqual(1);
+    expect(libraryPlatformMatchRank('switch', 'Nintendo Switch')).toBeGreaterThanOrEqual(1);
+  });
+  test('same family generic label', () => {
+    expect(libraryPlatformMatchRank('PlayStation', 'PlayStation 4')).toBe(1);
+    expect(libraryPlatformMatchRank('PlayStation', 'PlayStation 5')).toBe(1);
+  });
+  test('no cross family', () => expect(libraryPlatformMatchRank('PlayStation 4', 'Nintendo Switch')).toBe(0));
+  test('empty', () => {
+    expect(libraryPlatformMatchRank(null, 'PC')).toBe(0);
+    expect(libraryPlatformMatchRank('  ', 'PC')).toBe(0);
   });
 });

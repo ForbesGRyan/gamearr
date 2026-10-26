@@ -71,6 +71,26 @@ export function platformLabel(platform: string): string {
 }
 
 /**
+ * How well a library's platform text matches a game's platform.
+ * 3 exact (case-insensitive), 2 same platformKey, 1 same non-'other' family
+ * or the library text is the game's short label, 0 none / empty library platform.
+ */
+export function libraryPlatformMatchRank(
+  libraryPlatform: string | null | undefined,
+  gamePlatform: string,
+): 0 | 1 | 2 | 3 {
+  const lib = (libraryPlatform ?? '').trim().toLowerCase();
+  const game = (gamePlatform ?? '').trim().toLowerCase();
+  if (!lib || !game) return 0;
+  if (lib === game) return 3;
+  if (platformKey(lib) === platformKey(game)) return 2;
+  const family = platformFamily(lib);
+  if (family !== 'other' && family === platformFamily(game)) return 1;
+  if (platformLabel(gamePlatform).toLowerCase() === lib) return 1;
+  return 0;
+}
+
+/**
  * Platform indicators for release title detection
  */
 export const PLATFORM_INDICATORS: { [key: string]: RegExp[] } = {

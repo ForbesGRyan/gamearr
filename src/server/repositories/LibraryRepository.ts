@@ -41,17 +41,6 @@ export class LibraryRepository {
   }
 
   /**
-   * Get libraries by platform
-   */
-  async findByPlatform(platform: string): Promise<Library[]> {
-    return db
-      .select(libraryFields)
-      .from(libraries)
-      .where(eq(libraries.platform, platform))
-      .orderBy(asc(libraries.priority));
-  }
-
-  /**
    * Get monitored libraries
    */
   async findMonitored(): Promise<Library[]> {
