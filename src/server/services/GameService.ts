@@ -384,12 +384,36 @@ export class GameService {
    * Update game
    */
   async updateGame(id: number, updates: Partial<NewGame>): Promise<GameWithStores> {
+    if (updates.platform !== undefined || updates.igdbId !== undefined) {
+      const current = await gameRepository.findById(id);
+      if (!current) {
+        throw new NotFoundError('Game', id);
+      }
+      await this.assertNoPlatformConflict(
+        id,
+        updates.igdbId ?? current.igdbId,
+        updates.platform ?? current.platform
+      );
+    }
+
     const game = await gameRepository.update(id, updates);
     if (!game) {
       throw new NotFoundError('Game', id);
     }
     const storesInfo = await gameStoreRepository.getStoreInfoForGame(id);
     return this.enrichGameWithStores(game, storesInfo);
+  }
+
+  /**
+   * Throw ConflictError if another library entry already tracks this (igdbId, platform)
+   * (PC-family spellings count as the same platform). The row itself is excluded.
+   */
+  private async assertNoPlatformConflict(id: number, igdbId: number, platform: string): Promise<void> {
+    const rows = await gameRepository.findAllByIgdbId(igdbId);
+    const clash = rows.find(g => g.id !== id && isSamePlatform(g.platform, platform));
+    if (clash) {
+      throw new ConflictError(`Game already exists in library for ${platformLabel(clash.platform)}`);
+    }
   }
 
   /**
@@ -500,6 +524,10 @@ export class GameService {
     const igdbGame = await igdbClient.getGame(newIgdbId);
     if (!igdbGame) {
       throw new NotFoundError('IGDB game', newIgdbId);
+    }
+
+    if (newIgdbId !== game.igdbId) {
+      await this.assertNoPlatformConflict(id, newIgdbId, game.platform);
     }
 
     logger.info(`Rematching game "${game.title}" to "${igdbGame.title}" (IGDB ID: ${newIgdbId})`);
