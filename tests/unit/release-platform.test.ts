@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { indexerService } from '../../src/server/services/IndexerService';
+import { settingsService } from '../../src/server/services/SettingsService';
 import { platformScoreAdjustment, categoriesOverlap, passesPlatformAutoGrabGate } from '../../src/server/utils/releasePlatform';
 
 describe('platformScoreAdjustment', () => {
@@ -11,6 +13,7 @@ describe('platformScoreAdjustment', () => {
 describe('categoriesOverlap', () => {
   test('parent covers child', () => expect(categoriesOverlap([1180], [1000])).toBe(true));
   test('pc vs console', () => expect(categoriesOverlap([4050], [1000])).toBe(false));
+  test('generic release does not overlap dedicated game category', () => expect(categoriesOverlap([1000], [1180])).toBe(false));
   test('child vs other child', () => expect(categoriesOverlap([1140], [1180])).toBe(false));
   test('equal ids', () => expect(categoriesOverlap([1180], [1180])).toBe(true));
 });
@@ -27,6 +30,35 @@ describe('passesPlatformAutoGrabGate', () => {
     expect(passesPlatformAutoGrabGate({ title: 'Hades NSW-VENOM', categories: [1000] }, 'Nintendo Switch', [1000]).ok).toBe(true));
   test('dedicated category needs no title word', () =>
     expect(passesPlatformAutoGrabGate({ title: 'Bloodborne-DUPLEX', categories: [1180] }, 'PlayStation 4', [1180]).ok).toBe(true));
-  test('unknown release categories skip category check', () =>
-    expect(passesPlatformAutoGrabGate({ title: 'Bloodborne-DUPLEX' }, 'PlayStation 4', [1180]).ok).toBe(true));
+  test('unknown release categories need title evidence', () =>
+    expect(passesPlatformAutoGrabGate({ title: 'Bloodborne-DUPLEX' }, 'PlayStation 4', [1180])).toEqual({ ok: false, reason: 'title' }));
+  test('generic [1000] release rejected for PS4 game', () =>
+    expect(passesPlatformAutoGrabGate({ title: 'Hades-RUNE', categories: [1000] }, 'PlayStation 4', [1180])).toEqual({ ok: false, reason: 'category' }));
+  test('[1000, 1180] release ok for PS4 game', () =>
+    expect(passesPlatformAutoGrabGate({ title: 'Bloodborne-DUPLEX', categories: [1000, 1180] }, 'PlayStation 4', [1180]).ok).toBe(true));
+  test('generic release with NSW title ok for Switch', () =>
+    expect(passesPlatformAutoGrabGate({ title: 'Hades NSW-VENOM', categories: [1000] }, 'Nintendo Switch', [1000]).ok).toBe(true));
+  test('PS4-category release needs NSW title for Switch game with generic cats', () =>
+    expect(passesPlatformAutoGrabGate({ title: 'Hades-DUPLEX', categories: [1180] }, 'Nintendo Switch', [1000])).toEqual({ ok: false, reason: 'title' }));
+});
+
+describe('indexerService.shouldAutoGrab wiring', () => {
+  const spies: Array<{ mockRestore: () => void }> = [];
+  afterEach(() => { spies.splice(0).forEach((s) => s.mockRestore()); });
+
+  const release = { guid: 'g', title: 'Hades-RUNE', indexer: 'i', size: 1e9, seeders: 50, leechers: 0, downloadUrl: '', publishedAt: new Date(), categories: [4050], score: 500, matchConfidence: 'high', releaseType: 'full' } as any;
+
+  function setup(platform: string, cats: number[]) {
+    spies.push(spyOn(settingsService, 'getAutoGrabMinScore').mockResolvedValue(100));
+    spies.push(spyOn(settingsService, 'getAutoGrabMinSeeders').mockResolvedValue(1));
+    spies.push(spyOn(settingsService, 'getProwlarrCategoriesForPlatform').mockResolvedValue(cats));
+    return { title: 'Hades', platform } as any;
+  }
+
+  test('Switch game rejects PC-category release', async () => {
+    expect(await indexerService.shouldAutoGrab(release, setup('Nintendo Switch', [1000]))).toBe(false);
+  });
+  test('PC game accepts same release', async () => {
+    expect(await indexerService.shouldAutoGrab(release, setup('PC', [4050]))).toBe(true);
+  });
 });

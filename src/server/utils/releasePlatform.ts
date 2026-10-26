@@ -1,5 +1,4 @@
 import { detectReleasePlatform, isPlatformMatch, platformKey } from '../../shared/platform';
-import { hasDedicatedCategory } from './platformCategories';
 
 /**
  * Score adjustment for a release title relative to a game's platform.
@@ -16,16 +15,20 @@ export function platformScoreAdjustment(
 }
 
 /**
- * True if any release category equals a game category, or one is a top-level
- * parent (id % 1000 === 0) and the other lies within [parent, parent + 999].
+ * Directional overlap: true if any release category equals a game category, or a game
+ * category is a top-level parent (id % 1000 === 0) covering the release category
+ * ([parent, parent + 999]). A generic release category never satisfies a specific game category.
  */
 export function categoriesOverlap(releaseCats: number[], gameCats: number[]): boolean {
-  const within = (parent: number, id: number) => parent % 1000 === 0 && id >= parent && id <= parent + 999;
-  return releaseCats.some((r) => gameCats.some((g) => r === g || within(g, r) || within(r, g)));
+  return releaseCats.some((r) =>
+    gameCats.some((g) => r === g || (g % 1000 === 0 && r >= g && r <= g + 999))
+  );
 }
 
 /**
- * Strict gate for auto-grab of non-PC games: a console game must never auto-grab a PC release.
+ * Strict gate for auto-grab of non-PC games: require positive evidence that the release is
+ * for the game's platform, either a dedicated console category matching the game's categories
+ * or the exact platform named in the title.
  */
 export function passesPlatformAutoGrabGate(
   release: { title: string; categories?: number[] },
@@ -34,16 +37,17 @@ export function passesPlatformAutoGrabGate(
 ): { ok: boolean; reason?: string } {
   if (platformKey(gamePlatform) === 'pc') return { ok: true };
 
-  if (release.categories && release.categories.length > 0 && !categoriesOverlap(release.categories, gameCats)) {
-    return { ok: false, reason: 'category' };
+  const relCats = release.categories ?? [];
+  if (relCats.length > 0) {
+    if (!categoriesOverlap(relCats, gameCats)) return { ok: false, reason: 'category' };
+    // Dedicated console category equal to one of the game's own categories is positive evidence.
+    // (A dedicated id merely covered by a generic game parent is not: it may be another console.)
+    if (relCats.some((r) => r > 1000 && r < 2000 && gameCats.includes(r))) return { ok: true };
   }
 
-  if (!hasDedicatedCategory(gameCats)) {
-    const detected = detectReleasePlatform(release.title);
-    if (!detected || platformKey(detected) !== platformKey(gamePlatform)) {
-      return { ok: false, reason: 'title' };
-    }
+  const detected = detectReleasePlatform(release.title);
+  if (!detected || platformKey(detected) !== platformKey(gamePlatform)) {
+    return { ok: false, reason: 'title' };
   }
-
   return { ok: true };
 }

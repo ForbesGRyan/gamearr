@@ -251,7 +251,6 @@ export class RssSync {
     const platformAdj = platformScoreAdjustment(release.title, game.platform);
     score += platformAdj.delta;
     if (platformAdj.mismatch) {
-      matchConfidence = 'low';
       logger.debug(`RSS: Platform mismatch for "${release.title}": game is ${game.platform}`);
     }
 
@@ -277,6 +276,11 @@ export class RssSync {
         score -= 60;
         matchConfidence = 'low';
       }
+    }
+
+    // A wrong-platform release is never a confident match (applied after title matching so it sticks)
+    if (platformAdj.mismatch) {
+      matchConfidence = 'low';
     }
 
     // Year matching bonus
