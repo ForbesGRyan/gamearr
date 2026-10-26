@@ -895,6 +895,17 @@ class ApiClient {
     });
   }
 
+  async getPlatformCategories(): Promise<ApiResponse<{ defaults: Record<string, number[]>; overrides: Record<string, number[]> }>> {
+    return this.request<{ defaults: Record<string, number[]>; overrides: Record<string, number[]> }>('/settings/categories/platforms');
+  }
+
+  async updatePlatformCategories(overrides: Record<string, number[]>): Promise<ApiResponse<Record<string, number[]>>> {
+    return this.request<Record<string, number[]>>('/settings/categories/platforms', {
+      method: 'PUT',
+      body: JSON.stringify({ overrides }),
+    });
+  }
+
   // qBittorrent category
   async getQBittorrentCategories(): Promise<ApiResponse<string[]>> {
     return this.request<string[]>('/settings/qbittorrent/categories');

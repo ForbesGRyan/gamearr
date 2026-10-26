@@ -8,7 +8,7 @@ import { prowlarrClient } from '../integrations/prowlarr/ProwlarrClient';
 import { igdbClient, IGDBClient } from '../integrations/igdb/IGDBClient';
 import { sabnzbdClient } from '../integrations/sabnzbd/SabnzbdClient';
 import { discordClient } from '../integrations/discord/DiscordWebhookClient';
-import { ALL_CATEGORIES, DEFAULT_CATEGORIES, CATEGORY_GROUPS } from '../../shared/categories';
+import { ALL_CATEGORIES, DEFAULT_CATEGORIES, DEFAULT_PLATFORM_CATEGORIES, CATEGORY_GROUPS } from '../../shared/categories';
 import { logger } from '../utils/logger';
 import { formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
 
@@ -60,6 +60,7 @@ const PROTECTED_SETTINGS = new Set([
   'api_key_hash',
   'setup_skipped',
   'prowlarr_categories', // Has dedicated endpoint with validation
+  'prowlarr_platform_categories', // Has dedicated endpoint with validation
 ]);
 
 // Validation schemas
@@ -69,6 +70,10 @@ const dryRunSchema = z.object({
 
 const categoriesSchema = z.object({
   categories: z.array(z.number()),
+});
+
+const platformCategoriesSchema = z.object({
+  overrides: z.record(z.array(z.number().int())),
 });
 
 const qbCategorySchema = z.object({
@@ -156,6 +161,39 @@ settings.get('/categories/selected', async (c) => {
   } catch (error) {
     logger.error('Failed to get selected categories:', error);
     return c.json(formatErrorResponse(error), getHttpStatusCode(error) as any);
+  }
+});
+
+// GET /api/v1/settings/categories/platforms - Get per-platform category defaults and overrides
+settings.get('/categories/platforms', async (c) => {
+  logger.info('GET /api/v1/settings/categories/platforms');
+
+  try {
+    const overrides = await settingsService.getPlatformCategoryOverrides();
+    return c.json({
+      success: true,
+      data: { defaults: DEFAULT_PLATFORM_CATEGORIES, overrides },
+    });
+  } catch (error) {
+    logger.error('Failed to get platform categories:', error);
+    return c.json({ success: false, error: 'Failed to get platform categories' }, 500);
+  }
+});
+
+// PUT /api/v1/settings/categories/platforms - Update per-platform category overrides
+settings.put('/categories/platforms', zValidator('json', platformCategoriesSchema), async (c) => {
+  logger.info('PUT /api/v1/settings/categories/platforms');
+
+  try {
+    const { overrides } = c.req.valid('json');
+
+    // No ALL_CATEGORIES check: overrides may include indexer-specific custom IDs (100000+)
+    await settingsService.setPlatformCategoryOverrides(overrides);
+
+    return c.json({ success: true, data: overrides });
+  } catch (error) {
+    logger.error('Failed to update platform categories:', error);
+    return c.json({ success: false, error: 'Failed to update platform categories' }, 500);
   }
 });
 

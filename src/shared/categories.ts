@@ -85,13 +85,13 @@ export const CONSOLE_CATEGORIES: Category[] = [
   },
   {
     id: 1060,
-    name: 'Console/Wii U',
-    description: 'Nintendo Wii U',
+    name: 'Console/Wiiware',
+    description: 'Nintendo WiiWare',
   },
   {
     id: 1070,
-    name: 'Console/Xbox One',
-    description: 'Xbox One',
+    name: 'Console/Xbox 360 DLC',
+    description: 'Xbox 360 downloadable content',
   },
   {
     id: 1080,
@@ -100,8 +100,8 @@ export const CONSOLE_CATEGORIES: Category[] = [
   },
   {
     id: 1090,
-    name: 'Console/PS4',
-    description: 'PlayStation 4',
+    name: 'Console/Other',
+    description: 'Other consoles',
   },
   {
     id: 1110,
@@ -115,18 +115,18 @@ export const CONSOLE_CATEGORIES: Category[] = [
   },
   {
     id: 1130,
-    name: 'Console/Switch',
-    description: 'Nintendo Switch',
+    name: 'Console/Wii U',
+    description: 'Nintendo Wii U',
   },
   {
     id: 1140,
-    name: 'Console/Xbox Series X',
-    description: 'Xbox Series X/S',
+    name: 'Console/Xbox One',
+    description: 'Xbox One',
   },
   {
     id: 1180,
-    name: 'Console/PS5',
-    description: 'PlayStation 5',
+    name: 'Console/PS4',
+    description: 'PlayStation 4',
   },
 ];
 
@@ -138,6 +138,21 @@ export const ALL_CATEGORIES: Category[] = [
 
 // Default categories (PC Games only)
 export const DEFAULT_CATEGORIES = [4050];
+
+// Default Prowlarr categories per console platform, keyed by IGDB platform name.
+// PS5, Xbox Series X|S and Switch have no dedicated Newznab sub-category, so they use 1000.
+export const DEFAULT_PLATFORM_CATEGORIES: Record<string, number[]> = {
+  'PlayStation 4': [1180],
+  'PlayStation 3': [1080],
+  'PlayStation Vita': [1120],
+  'PlayStation 5': [1000],
+  'Xbox One': [1140],
+  'Xbox 360': [1050],
+  'Xbox Series X|S': [1000],
+  'Nintendo Switch': [1000],
+  'Wii U': [1130],
+  'Nintendo 3DS': [1110],
+};
 
 // Get category by ID
 export function getCategoryById(id: number): Category | undefined {
