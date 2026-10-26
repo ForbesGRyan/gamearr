@@ -7,7 +7,7 @@ import { api } from '../../api/client';
 import { unwrap } from '../../queries/unwrap';
 import { SUCCESS_MESSAGE_TIMEOUT_MS } from '../../utils/constants';
 import { pickPreferredPlatform } from '../../utils/platform';
-import { detectReleasePlatform, platformFamily, platformKey } from '../../../../shared/platform';
+import { detectReleasePlatform, libraryPlatformMatchRank, platformFamily, platformKey } from '../../../../shared/platform';
 import {
   usePopularityTypes,
   usePopularGames,
@@ -395,15 +395,20 @@ export function useDiscoverState() {
 
     setIsAddingToLibrary(true);
     try {
-      // Pick the IGDB platform the torrent is for (exact key, then family); undefined lets the server choose
+      // Pick the IGDB platform the torrent is for (same platform, then key, then family).
+      // With no detection, resolve what the server would choose (Windows PC entry first)
+      // so the add and the conflict lookup below agree on one explicit platform.
+      const platforms = selectedGame.platforms ?? [];
       let platform: string | undefined;
       const detected = detectReleasePlatform(selectedTorrent.title);
       if (detected) {
-        const platforms = selectedGame.platforms ?? [];
         const family = platformFamily(detected);
         platform =
+          platforms.find(p => libraryPlatformMatchRank(detected, p) >= 2) ??
           platforms.find(p => platformKey(p) === platformKey(detected)) ??
           (family !== 'other' ? platforms.find(p => platformFamily(p) === family) : undefined);
+      } else {
+        platform = platforms.find(p => libraryPlatformMatchRank('PC', p) >= 2) ?? platforms[0];
       }
 
       let gameId: number | null = null;
@@ -429,8 +434,7 @@ export function useDiscoverState() {
         });
         const targetKey = platformKey(platform ?? 'PC');
         const sameGame = games.filter(g => g.igdbId === selectedGame.igdbId);
-        const existingGame =
-          sameGame.find(g => platformKey(g.platform) === targetKey) ?? (platform ? undefined : sameGame[0]);
+        const existingGame = sameGame.find(g => platformKey(g.platform) === targetKey);
         if (!existingGame) {
           setError('Failed to find game');
           return;
