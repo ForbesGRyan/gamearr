@@ -176,7 +176,7 @@ settings.get('/categories/platforms', async (c) => {
     });
   } catch (error) {
     logger.error('Failed to get platform categories:', error);
-    return c.json({ success: false, error: 'Failed to get platform categories' }, 500);
+    return c.json(formatErrorResponse(error), getHttpStatusCode(error) as any);
   }
 });
 
@@ -193,7 +193,7 @@ settings.put('/categories/platforms', zValidator('json', platformCategoriesSchem
     return c.json({ success: true, data: overrides });
   } catch (error) {
     logger.error('Failed to update platform categories:', error);
-    return c.json({ success: false, error: 'Failed to update platform categories' }, 500);
+    return c.json(formatErrorResponse(error), getHttpStatusCode(error) as any);
   }
 });
 

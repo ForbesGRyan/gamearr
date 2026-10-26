@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { resolvePlatformCategories, hasDedicatedCategory } from '../../src/server/utils/platformCategories';
 
+import { SettingsService, SETTINGS_KEYS } from '../../src/server/services/SettingsService';
+
 const PC = [4050];
 describe('resolvePlatformCategories', () => {
   test('PC spellings use global', () => {
@@ -22,4 +24,40 @@ describe('resolvePlatformCategories', () => {
 describe('hasDedicatedCategory', () => {
   test('1000 alone is not dedicated', () => expect(hasDedicatedCategory([1000])).toBe(false));
   test('1180 is dedicated', () => expect(hasDedicatedCategory([1000, 1180])).toBe(true));
+});
+
+describe('SettingsService platform categories', () => {
+  // Stub the private cache read on a fresh instance; no module mocking, so nothing leaks
+  function makeService(raw: Record<string, string | null>) {
+    const svc = new SettingsService();
+    (svc as any).getCached = async (key: string) => raw[key] ?? null;
+    return svc;
+  }
+  const KEY = SETTINGS_KEYS.PROWLARR_PLATFORM_CATEGORIES;
+
+  test('overrides: missing setting gives {}', async () =>
+    expect(await makeService({}).getPlatformCategoryOverrides()).toEqual({}));
+  test('overrides: invalid JSON gives {}', async () =>
+    expect(await makeService({ [KEY]: '{nope' }).getPlatformCategoryOverrides()).toEqual({}));
+  test('overrides: non-object values give {}', async () => {
+    expect(await makeService({ [KEY]: '[1,2]' }).getPlatformCategoryOverrides()).toEqual({});
+    expect(await makeService({ [KEY]: '"foo"' }).getPlatformCategoryOverrides()).toEqual({});
+    expect(await makeService({ [KEY]: '5' }).getPlatformCategoryOverrides()).toEqual({});
+  });
+  test('overrides: entries that are not integer arrays are dropped', async () =>
+    expect(
+      await makeService({ [KEY]: '{"X":"foo","Y":[1,"a"],"Z":[1.5],"Wii U":[1130]}' }).getPlatformCategoryOverrides()
+    ).toEqual({ 'Wii U': [1130] }));
+
+  test('platforms: empty input falls back to global list', async () =>
+    expect(
+      await makeService({ prowlarr_categories: '[4050,4020]' }).getProwlarrCategoriesForPlatforms([])
+    ).toEqual([4050, 4020]));
+  test('platforms: union is deduped and sorted', async () =>
+    expect(
+      await makeService({
+        prowlarr_categories: '[4050]',
+        [KEY]: '{"Xbox One":[1140,1000]}',
+      }).getProwlarrCategoriesForPlatforms(['PlayStation 4', 'Xbox One', 'Nintendo Switch', 'PC'])
+    ).toEqual([1000, 1140, 1180, 4050]));
 });

@@ -150,7 +150,12 @@ export class SettingsService {
       SETTINGS_KEYS.PROWLARR_PLATFORM_CATEGORIES
     );
     if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
-    return map;
+    // Drop hand-edited entries whose value isn't an array of integers
+    const clean: Record<string, number[]> = {};
+    for (const [name, ids] of Object.entries(map)) {
+      if (Array.isArray(ids) && ids.every((id) => Number.isInteger(id))) clean[name] = ids;
+    }
+    return clean;
   }
 
   /**
