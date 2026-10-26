@@ -63,11 +63,13 @@ All clients implement connection testing and return consistent error formats.
 
 ### Database Schema
 Three core tables with cascade deletes:
-- `games` - Game metadata (IGDB ID is unique, used for deduplication)
+- `games` - Game metadata (`(igdb_id, platform)` is unique, so one IGDB game can be tracked once per platform)
 - `releases` - Torrent releases linked to games
 - `download_history` - Download tracking linked to games and releases
 
 Status flow: Game status changes from `wanted` → `downloading` → `downloaded` as downloads complete.
+
+The `games` unique key was rebuilt by `src/server/db/migrations/gamesPlatformUnique.ts`.
 
 ### Background Jobs
 - **DownloadMonitor** (`src/server/jobs/DownloadMonitor.ts`) - Syncs qBittorrent status every 30s
@@ -81,7 +83,8 @@ Common settings:
 - `prowlarr_url`, `prowlarr_api_key`
 - `qbittorrent_host`, `qbittorrent_username`, `qbittorrent_password`
 - `igdb_client_id`, `igdb_client_secret`
-- `prowlarr_categories` (array of category IDs)
+- `prowlarr_categories` (array of category IDs; PC uses this)
+- `prowlarr_platform_categories` (JSON map of IGDB platform name → category IDs; defaults in `DEFAULT_PLATFORM_CATEGORIES` in `src/shared/categories.ts`, resolution in `src/server/utils/platformCategories.ts`)
 - `qbittorrent_category` (download category filter)
 - `library_path` (for file organization and scanning)
 
@@ -114,6 +117,7 @@ All API endpoints return consistent format:
 - High seeders improve score
 - Suspicious patterns (low seeders, wrong size) subtract points
 - Used for automatic release selection
+- Auto-grab for non-PC games requires positive platform evidence: a dedicated category equal to the game's, or the exact platform in the title (`src/server/utils/releasePlatform.ts`). Manual search is unfiltered.
 
 ## Project Structure Notes
 
@@ -139,7 +143,10 @@ Extended features beyond MVP: Multi-library support, Steam/GOG import, Discord n
 - All timestamps stored as Unix epoch integers (Drizzle `mode: 'timestamp'`)
 - Game status enum: `'wanted' | 'downloading' | 'downloaded'`
 - Release status enum: `'pending' | 'downloading' | 'completed' | 'failed'`
-- IGDB IDs used for deduplication (unique constraint on `games.igdb_id`)
+- Game dedupe compares `(igdbId, platformKey(platform))`, so all PC spellings count as one platform. The DB unique constraint is `(igdb_id, platform)`.
+- Platform logic lives in `src/shared/platform.ts` (platformKey/family/label, release-title detection, library match rank, filter), shared by server and web.
+- Platform values are raw IGDB names and are never rewritten.
+- Library routing: downloads go to the library whose platform best matches via `libraryPlatformMatchRank` (exact > key > family/short label).
 - File paths stored as strings, no validation (assumes valid paths from settings)
 
 ## Common Workflows
