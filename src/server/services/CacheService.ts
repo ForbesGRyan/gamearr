@@ -23,7 +23,7 @@ export class CacheService {
       try {
         const data = JSON.parse(cached.data) as PopularGame[];
         // Add inLibrary flag based on current library state
-        const libraryPlatforms = await gameService.getLibraryPlatformsByIgdbId();
+        const libraryPlatforms = await gameService.getLibraryPlatformsByIgdbId(data.map(pg => pg.game.igdbId));
         return data.map(pg => {
           const platforms = libraryPlatforms.get(pg.game.igdbId) ?? [];
           return { ...pg, libraryPlatforms: platforms, inLibrary: platforms.length > 0 };

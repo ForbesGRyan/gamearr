@@ -63,8 +63,8 @@ discover.get('/popular', routeHandler(async (c) => {
   logger.debug(`Cache miss for trending games type ${type}, fetching from IGDB`);
   const popularGames = await igdbClient.getPopularGames(type, limit);
 
-  // Get all games in library to check which popular games are already added
-  const libraryPlatforms = await gameService.getLibraryPlatformsByIgdbId();
+  // Look up library state for just these games to check which popular games are already added
+  const libraryPlatforms = await gameService.getLibraryPlatformsByIgdbId(popularGames.map(pg => pg.game.igdbId));
 
   // Add library state to each result
   const results = popularGames.map(pg => {
