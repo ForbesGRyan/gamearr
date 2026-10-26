@@ -30,6 +30,13 @@ describe('platformFamily / platformLabel', () => {
     expect(platformFamily(name)).toBe(family as any);
     expect(platformLabel(name)).toBe(label);
   });
+  test('Mac and Linux labels', () => {
+    expect(platformLabel('Mac')).toBe('Mac');
+    expect(platformLabel('macOS')).toBe('Mac');
+    expect(platformLabel('Linux')).toBe('Linux');
+    expect(platformFamily('Mac')).toBe('pc');
+    expect(platformFamily('Linux')).toBe('pc');
+  });
   test('trims label input', () => {
     expect(platformLabel('  Sega Saturn  ')).toBe('Sega Saturn');
     expect(platformLabel('  Super Long Platform Name Here')).toBe('Super Long Pla…');
@@ -52,6 +59,14 @@ describe('detectReleasePlatform / isPlatformMatch (moved, unchanged)', () => {
 describe('libraryPlatformMatchRank', () => {
   test('exact', () => expect(libraryPlatformMatchRank('Nintendo Switch', 'Nintendo Switch')).toBe(3));
   test('pc key', () => expect(libraryPlatformMatchRank('PC', 'PC (Microsoft Windows)')).toBe(2));
+  test('Mac/Linux do not match Windows PC', () => {
+    expect(libraryPlatformMatchRank('Linux', 'PC')).toBe(0);
+    expect(libraryPlatformMatchRank('Mac', 'PC (Microsoft Windows)')).toBe(0);
+    expect(libraryPlatformMatchRank('PC (Microsoft Windows)', 'Linux')).toBe(0);
+    expect(libraryPlatformMatchRank('Mac', 'Linux')).toBe(0);
+    expect(libraryPlatformMatchRank('PC', 'PC (Microsoft Windows)')).toBe(2);
+    expect(libraryPlatformMatchRank('Mac', 'Mac')).toBe(3);
+  });
   test('matches short name by family', () => {
     expect(libraryPlatformMatchRank('Switch', 'Nintendo Switch')).toBeGreaterThanOrEqual(1);
     expect(libraryPlatformMatchRank('switch', 'Nintendo Switch')).toBeGreaterThanOrEqual(1);

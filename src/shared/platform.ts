@@ -82,11 +82,20 @@ export function matchesPlatformFilter(gamePlatform: string, filterValue: string[
 /** Short display label for badges */
 export function platformLabel(platform: string): string {
   const key = platformKey(platform);
-  if (key === 'pc') return 'PC';
+  if (key === 'pc') {
+    const lower = platform.trim().toLowerCase();
+    if (lower === 'mac' || lower === 'macos') return 'Mac';
+    if (lower === 'linux') return 'Linux';
+    return 'PC';
+  }
   const short = SHORT_LABELS[key];
   if (short) return short;
   const name = platform.trim();
   return name.length > MAX_LABEL_LENGTH ? name.slice(0, MAX_LABEL_LENGTH) + '…' : name;
+}
+
+function isWindowsPcSpelling(lower: string): boolean {
+  return lower === 'pc' || lower === 'windows' || lower.startsWith('pc (') || lower.startsWith('pc(');
 }
 
 /**
@@ -102,7 +111,13 @@ export function libraryPlatformMatchRank(
   const game = (gamePlatform ?? '').trim().toLowerCase();
   if (!lib || !game) return 0;
   if (lib === game) return 3;
-  if (platformKey(lib) === platformKey(game)) return 2;
+  const libKey = platformKey(lib);
+  if (libKey === platformKey(game)) {
+    // Mac/Linux share the 'pc' key but must not match Windows PC (or each other)
+    // except exactly (rank 3 above)
+    if (libKey === 'pc') return isWindowsPcSpelling(lib) && isWindowsPcSpelling(game) ? 2 : 0;
+    return 2;
+  }
   const family = platformFamily(lib);
   if (family !== 'other' && family === platformFamily(game)) return 1;
   if (platformLabel(gamePlatform).toLowerCase() === lib) return 1;
