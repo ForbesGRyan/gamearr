@@ -106,7 +106,8 @@ export class IndexerService {
 
   private async getMonitoredPlatformCategories(): Promise<number[]> {
     const monitored = await gameRepository.findMonitored();
-    return settingsService.getProwlarrCategoriesForPlatforms(monitored.map((g) => g.platform));
+    const platforms = [...new Set(monitored.map((g) => g.platform))];
+    return settingsService.getProwlarrCategoriesForPlatforms(platforms);
   }
 
   private async searchByCategories(query: string, categories: number[]): Promise<ReleaseSearchResult[]> {

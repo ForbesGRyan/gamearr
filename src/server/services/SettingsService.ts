@@ -184,9 +184,12 @@ export class SettingsService {
   async getProwlarrCategoriesForPlatforms(platforms: string[]): Promise<number[]> {
     if (platforms.length === 0) return this.getProwlarrCategories();
     const lists = await Promise.all(platforms.map((p) => this.getProwlarrCategoriesForPlatform(p)));
-    // An empty list (PC with no selection) means unfiltered, so the union must be unfiltered too
-    if (lists.some((l) => l.length === 0)) return [];
-    return [...new Set(lists.flat())].sort((a, b) => a - b);
+    // An empty list (PC with no selection) means unfiltered on its own. Only keep that when
+    // every list is empty; in a mixed union it would pull in movies, TV, etc., so it
+    // stands in for the default PC categories instead.
+    if (lists.every((l) => l.length === 0)) return [];
+    const filled = lists.map((l) => (l.length === 0 ? DEFAULT_CATEGORIES : l));
+    return [...new Set(filled.flat())].sort((a, b) => a - b);
   }
 
   /**

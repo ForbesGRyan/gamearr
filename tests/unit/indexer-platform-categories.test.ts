@@ -68,4 +68,19 @@ describe('IndexerService platform-aware categories', () => {
     await indexerService.searchMonitoredPlatforms('hades');
     expect(captured?.categories).toEqual([1000, 4050]);
   });
+
+  test('searchMonitoredPlatforms resolves each platform once', async () => {
+    spies.push(
+      spyOn(gameRepository, 'findMonitored').mockResolvedValue([
+        makeGame('PC'),
+        makeGame('PC'),
+        makeGame('Nintendo Switch'),
+        makeGame('Nintendo Switch'),
+      ]),
+    );
+    const resolve = spyOn(settingsService, 'getProwlarrCategoriesForPlatforms');
+    spies.push(resolve);
+    await indexerService.searchMonitoredPlatforms('hades');
+    expect(resolve).toHaveBeenCalledWith(['PC', 'Nintendo Switch']);
+  });
 });
