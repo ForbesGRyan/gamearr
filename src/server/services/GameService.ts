@@ -15,7 +15,7 @@ import type { Game, NewGame, Release, DownloadHistory } from '../db/schema';
 import type { GameSearchResult } from '../integrations/igdb/types';
 import type { GameWithStores, GameStoreInfo, GameFolderInfo } from '../../shared/types';
 import { logger } from '../utils/logger';
-import { isSamePlatform, platformKey, platformLabel, platformSlug, libraryPlatformMatchRank, pickPreferredPlatform } from '../../shared/platform';
+import { isSamePlatform, platformKey, platformLabel, platformSlug, pickPlatformForLibrary, pickPreferredPlatform } from '../../shared/platform';
 import { libraryService } from './LibraryService';
 import { NotConfiguredError, NotFoundError, ConflictError } from '../utils/errors';
 
@@ -612,20 +612,7 @@ export class GameService {
       : opts.folderPath
         ? await libraryService.getLibraryForPath(opts.folderPath)
         : undefined;
-    if (library?.platform) {
-      let best: string | undefined;
-      let bestRank = 0;
-      for (const name of names) {
-        const rank = libraryPlatformMatchRank(library.platform, name);
-        if (rank > bestRank) {
-          best = name;
-          bestRank = rank;
-        }
-      }
-      if (best) return best;
-    }
-
-    return this.pickPreferredPlatform(names) || 'PC';
+    return pickPlatformForLibrary(library?.platform, names) || 'PC';
   }
 
   /**

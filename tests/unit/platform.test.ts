@@ -52,6 +52,16 @@ describe('detectReleasePlatform / isPlatformMatch (moved, unchanged)', () => {
     expect(detectReleasePlatform('Mario Kart World Nintendo Switch2')).toBe('Nintendo Switch 2');
     expect(detectReleasePlatform('Hades Switch 20th Anniversary')).toBe('Nintendo Switch');
   });
+  test('Switch version numbers and bundles are not Switch 2', () => {
+    expect(detectReleasePlatform('Hades Switch 2.0.1 Update NSW-VENOM')).toBe('Nintendo Switch');
+    expect(detectReleasePlatform('Hades Switch 2-in-1 Bundle')).toBe('Nintendo Switch');
+  });
+  test('Switch and Switch 2 are not a family match', () => {
+    expect(isPlatformMatch('Nintendo Switch', 'Nintendo Switch 2')).toBe(false);
+    expect(isPlatformMatch('Nintendo Switch 2', 'Nintendo Switch')).toBe(false);
+    expect(isPlatformMatch('Nintendo Switch 2', 'Nintendo Switch 2')).toBe(true);
+    expect(isPlatformMatch('Nintendo Switch', 'Nintendo Switch')).toBe(true);
+  });
   test('detects', () => {
     expect(detectReleasePlatform('Hades NSW-VENOM')).toBe('Nintendo Switch');
     expect(detectReleasePlatform('Bloodborne PS4-DUPLEX')).toBe('PlayStation 4');
@@ -93,7 +103,18 @@ describe('libraryPlatformMatchRank', () => {
     expect(libraryPlatformMatchRank('PlayStation 3', 'PlayStation 4')).toBe(0);
     expect(libraryPlatformMatchRank('PS3', 'PlayStation 4')).toBe(0);
     expect(libraryPlatformMatchRank('Switch', 'Nintendo Switch 2')).toBe(0);
-    expect(libraryPlatformMatchRank('Switch 2', 'Nintendo Switch 2')).toBe(1);
+    expect(libraryPlatformMatchRank('Switch 2', 'Nintendo Switch 2')).toBe(2);
+  });
+  test('short console names match their own console', () => {
+    expect(libraryPlatformMatchRank('PS3', 'PlayStation 3')).toBe(2);
+    expect(libraryPlatformMatchRank('ps2', 'PlayStation 2')).toBe(2);
+    expect(libraryPlatformMatchRank('3DS', 'Nintendo 3DS')).toBe(2);
+    expect(libraryPlatformMatchRank('Vita', 'PlayStation Vita')).toBe(2);
+    expect(libraryPlatformMatchRank('X360', 'Xbox 360')).toBe(2);
+    expect(libraryPlatformMatchRank('Series X', 'Xbox Series X|S')).toBe(2);
+    expect(libraryPlatformMatchRank('XSX', 'Xbox Series X|S')).toBe(2);
+    expect(libraryPlatformMatchRank('X360', 'Xbox One')).toBe(0);
+    expect(libraryPlatformMatchRank('3DS', 'Nintendo DS')).toBe(0);
   });
   test('empty', () => {
     expect(libraryPlatformMatchRank(null, 'PC')).toBe(0);

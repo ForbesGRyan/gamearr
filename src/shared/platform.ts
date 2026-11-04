@@ -134,6 +134,127 @@ export function pickPreferredPlatform(platforms?: string[]): string | undefined 
   return pc || platforms[0];
 }
 
+/**
+ * The platform from a game's list that best matches a library's platform
+ * (highest libraryPlatformMatchRank), or undefined when none matches.
+ */
+export function bestLibraryPlatformMatch(
+  libraryPlatform: string | null | undefined,
+  platforms: string[],
+): string | undefined {
+  let best: string | undefined;
+  let bestRank = 0;
+  for (const p of platforms) {
+    const rank = libraryPlatformMatchRank(libraryPlatform, p);
+    if (rank > bestRank) {
+      best = p;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+/** Platform to track for a library: best library match, else PC first, else the first listed */
+export function pickPlatformForLibrary(
+  libraryPlatform: string | null | undefined,
+  platforms: string[],
+): string | undefined {
+  return bestLibraryPlatformMatch(libraryPlatform, platforms) ?? pickPreferredPlatform(platforms);
+}
+
+/** Minimal library shape for routing, shared by server and web */
+export interface RoutableLibrary {
+  platform?: string | null;
+  priority: number;
+  downloadEnabled: boolean;
+}
+
+// A library tagged with a console (or console family) never takes PC games
+function isConsoleLibraryPlatform(libraryPlatform: string): boolean {
+  const lib = libraryPlatform.trim().toLowerCase();
+  if (FAMILY_LIBRARY_NAMES[lib]) return true;
+  const canonical = PLATFORM_ALIASES[lib] ?? lib;
+  if (platformFamily(canonical) !== 'pc' && platformFamily(canonical) !== 'other') return true;
+  return KNOWN_PLATFORMS.some(p => p.toLowerCase() === canonical && platformKey(p) !== 'pc');
+}
+
+/**
+ * Library a game's downloads go to. Best libraryPlatformMatchRank wins (ties by priority).
+ * With no match, every platform falls back to a catch-all library (no platform set);
+ * PC games (or no platform) may also use the highest-priority library that is not
+ * tagged with a console. Returns undefined when nothing fits.
+ */
+export function pickLibraryForPlatform<L extends RoutableLibrary>(
+  libraries: L[],
+  platform: string | null | undefined,
+): L | undefined {
+  const enabled = libraries.filter(l => l.downloadEnabled).sort((a, b) => b.priority - a.priority);
+  if (platform) {
+    let best: L | undefined;
+    let bestRank = 0;
+    for (const l of enabled) {
+      const rank = libraryPlatformMatchRank(l.platform, platform);
+      if (rank > bestRank) {
+        best = l;
+        bestRank = rank;
+      }
+    }
+    if (best) return best;
+  }
+  const catchAll = enabled.find(l => !l.platform?.trim());
+  if (catchAll) return catchAll;
+  if (platform && platformKey(platform) !== 'pc') return undefined;
+  return enabled.find(l => !isConsoleLibraryPlatform(l.platform ?? ''));
+}
+
+/**
+ * Common short names people give console libraries, mapped to the IGDB name
+ * (lowercase). Lets a "PS3" or "3DS" library take its own console's games.
+ */
+const PLATFORM_ALIASES: Record<string, string> = {
+  ps1: 'playstation',
+  psx: 'playstation',
+  ps2: 'playstation 2',
+  ps3: 'playstation 3',
+  ps4: 'playstation 4',
+  ps5: 'playstation 5',
+  psp: 'playstation portable',
+  vita: 'playstation vita',
+  'ps vita': 'playstation vita',
+  psvita: 'playstation vita',
+  psv: 'playstation vita',
+  x360: 'xbox 360',
+  xb360: 'xbox 360',
+  '360': 'xbox 360',
+  xb1: 'xbox one',
+  xbone: 'xbox one',
+  xsx: 'xbox series x|s',
+  'series x': 'xbox series x|s',
+  'series s': 'xbox series x|s',
+  'series x|s': 'xbox series x|s',
+  'xbox series x': 'xbox series x|s',
+  'xbox series s': 'xbox series x|s',
+  'xbox series': 'xbox series x|s',
+  switch: 'nintendo switch',
+  nsw: 'nintendo switch',
+  'switch 2': 'nintendo switch 2',
+  switch2: 'nintendo switch 2',
+  nsw2: 'nintendo switch 2',
+  '3ds': 'nintendo 3ds',
+  ds: 'nintendo ds',
+  nds: 'nintendo ds',
+  wiiu: 'wii u',
+  gamecube: 'nintendo gamecube',
+  gc: 'nintendo gamecube',
+  ngc: 'nintendo gamecube',
+  n64: 'nintendo 64',
+  snes: 'super nintendo entertainment system',
+  nes: 'nintendo entertainment system',
+  gba: 'game boy advance',
+  gbc: 'game boy color',
+  gb: 'game boy',
+};
+
 // Library platform texts that name a whole family rather than one console
 const FAMILY_LIBRARY_NAMES: Record<string, PlatformFamily> = {
   playstation: 'playstation',
@@ -164,6 +285,8 @@ export function libraryPlatformMatchRank(
     if (libKey === 'pc') return isWindowsPcSpelling(lib) && isWindowsPcSpelling(game) ? 2 : 0;
     return 2;
   }
+  // Short name for the same console ("PS3" library, "PlayStation 3" game)
+  if ((PLATFORM_ALIASES[lib] ?? lib) === (PLATFORM_ALIASES[game] ?? game)) return 2;
   const family = FAMILY_LIBRARY_NAMES[lib];
   if (family && family === platformFamily(game)) return 1;
   if (platformLabel(gamePlatform).toLowerCase() === lib) return 1;
@@ -188,7 +311,8 @@ export const PLATFORM_INDICATORS: { [key: string]: RegExp[] } = {
   'Xbox One': [/\bXbox\s*One\b/i, /\bXB1\b/i, /\bXBOX1\b/i],
   'Xbox Series X|S': [/\bXbox\s*Series\b/i, /\bXSX\b/i, /\bXSS\b/i],
   // Nintendo (Switch 2 before Switch: "Switch 2" also contains the word Switch)
-  'Nintendo Switch 2': [/\bSwitch\s*2\b/i, /\bNSW2\b/i],
+  // Not "Switch 2.0.1" (version) or "Switch 2-in-1" (bundle)
+  'Nintendo Switch 2': [/\bSwitch\s*2(?![\d.]|-in-)\b/i, /\bNSW2\b/i],
   'Nintendo Switch': [/\bSwitch\b/i, /\bNSW\b/i, /\bNintendo\s*Switch\b/i],
 };
 
@@ -241,6 +365,12 @@ export function isPlatformMatch(gamePlatform: string, releasePlatform: string): 
   if (xboxPlatforms.some(p => normalizedGame.includes(p)) &&
       xboxPlatforms.some(p => normalizedRelease.includes(p))) {
     return true;
+  }
+
+  // Switch and Switch 2 are different consoles despite the shared name
+  const isSwitch2 = (p: string) => /switch2|nsw2/.test(p);
+  if (isSwitch2(normalizedGame) || isSwitch2(normalizedRelease)) {
+    return isSwitch2(normalizedGame) && isSwitch2(normalizedRelease);
   }
 
   // Nintendo family

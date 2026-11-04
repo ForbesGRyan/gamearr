@@ -4,7 +4,7 @@ import { libraryService } from '../../src/server/services/LibraryService';
 import { gameRepository } from '../../src/server/repositories/GameRepository';
 import { gameStoreRepository } from '../../src/server/repositories/GameStoreRepository';
 import { ConflictError } from '../../src/server/utils/errors';
-import { platformSlug, platformKey, pickPreferredPlatform } from '../../src/shared/platform';
+import { platformSlug, platformKey, pickPreferredPlatform, pickPlatformForLibrary, bestLibraryPlatformMatch } from '../../src/shared/platform';
 
 const spies: Array<{ mockRestore: () => void }> = [];
 afterEach(() => {
@@ -40,6 +40,19 @@ describe('pickPreferredPlatform (shared)', () => {
     expect(pickPreferredPlatform(['Windows Phone', 'Mac'])).toBe('Windows Phone');
     expect(pickPreferredPlatform(['Microsoft Windows', 'Linux'])).toBe('Microsoft Windows');
     expect(pickPreferredPlatform([])).toBeUndefined();
+  });
+});
+
+describe('pickPlatformForLibrary / bestLibraryPlatformMatch (shared)', () => {
+  const platforms = ['PC (Microsoft Windows)', 'PlayStation 3', 'Nintendo 3DS'];
+  test('library match wins, including short names', () => {
+    expect(pickPlatformForLibrary('PS3', platforms)).toBe('PlayStation 3');
+    expect(pickPlatformForLibrary('Nintendo', platforms)).toBe('Nintendo 3DS');
+  });
+  test('falls back to PC first when nothing matches', () => {
+    expect(pickPlatformForLibrary('Xbox One', platforms)).toBe('PC (Microsoft Windows)');
+    expect(pickPlatformForLibrary(null, platforms)).toBe('PC (Microsoft Windows)');
+    expect(bestLibraryPlatformMatch('Xbox One', platforms)).toBeUndefined();
   });
 });
 

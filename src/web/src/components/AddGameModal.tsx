@@ -4,7 +4,7 @@ import { useLibraries } from '../queries/libraries';
 import type { SearchResult } from '../api/client';
 import {
   libraryPlatformMatchRank,
-  pickPreferredPlatform,
+  pickPlatformForLibrary,
   platformKey,
   platformLabel,
 } from '../../../shared/platform';
@@ -77,16 +77,7 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
     const addable = getAddablePlatforms(game);
     const chosen = selectedPlatforms[game.igdbId];
     if (chosen && addable.includes(chosen)) return chosen;
-    let best: string | undefined;
-    let bestRank = 0;
-    for (const p of addable) {
-      const rank = libraryPlatformMatchRank(selectedLibraryPlatform, p);
-      if (rank > bestRank) {
-        best = p;
-        bestRank = rank;
-      }
-    }
-    return best ?? pickPreferredPlatform(addable);
+    return pickPlatformForLibrary(selectedLibraryPlatform, addable);
   };
 
   const handleAddGame = async (game: SearchResult) => {
@@ -197,6 +188,11 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
                   const addablePlatforms = getAddablePlatforms(game);
                   // Nothing left to add when every listed platform is already in the library
                   const canAdd = (game.platforms ?? []).length === 0 || addablePlatforms.length > 0;
+                  // The game has no platform the selected library takes
+                  const addPlatform = getPlatformForGame(game);
+                  const libraryMismatch =
+                    canAdd && !!addPlatform && !!selectedLibraryPlatform &&
+                    libraryPlatformMatchRank(selectedLibraryPlatform, addPlatform) === 0;
                   return (
                     <div
                       key={game.igdbId}
@@ -255,6 +251,11 @@ function AddGameModal({ isOpen, onClose }: AddGameModalProps) {
                               ))}
                             </select>
                           </div>
+                        )}
+                        {libraryMismatch && (
+                          <p className="text-xs text-amber-400 mt-1">
+                            {platformLabel(addPlatform!)} does not match the selected library ({selectedLibraryPlatform})
+                          </p>
                         )}
                         {game.summary && (
                           <p className="text-sm text-gray-200 mt-2 line-clamp-2 hidden md:block">

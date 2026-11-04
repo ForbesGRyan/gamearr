@@ -77,9 +77,39 @@ describe('LibraryService.getLibraryForGame', () => {
     expect(await libraryService.getLibraryForGame('PlayStation 4')).toBeUndefined();
   });
 
-  test('PC game with no match still falls back to default', async () => {
+  test('PC game never falls back to a console library', async () => {
     setLibraries([lib({ id: 1, platform: 'Nintendo Switch', priority: 9 })]);
-    expect((await libraryService.getLibraryForGame('PC'))?.id).toBe(1);
+    expect(await libraryService.getLibraryForGame('PC')).toBeUndefined();
+  });
+
+  test('PC game falls back to a non-console tagged library', async () => {
+    setLibraries([
+      lib({ id: 1, platform: 'PS5', priority: 9 }),
+      lib({ id: 2, platform: 'Games', priority: 1 }),
+    ]);
+    expect((await libraryService.getLibraryForGame('PC (Microsoft Windows)'))?.id).toBe(2);
+  });
+
+  test('catch-all library beats a non-console tagged library for PC', async () => {
+    setLibraries([
+      lib({ id: 1, platform: 'Games', priority: 9 }),
+      lib({ id: 2, platform: null, priority: 1 }),
+    ]);
+    expect((await libraryService.getLibraryForGame('Mac'))?.id).toBe(2);
+  });
+
+  test('short-name console libraries take their own console', async () => {
+    setLibraries([
+      lib({ id: 1, platform: 'PS3', priority: 1 }),
+      lib({ id: 2, platform: '3DS', priority: 1 }),
+      lib({ id: 3, platform: 'X360', priority: 1 }),
+      lib({ id: 4, platform: 'Vita', priority: 1 }),
+    ]);
+    expect((await libraryService.getLibraryForGame('PlayStation 3'))?.id).toBe(1);
+    expect((await libraryService.getLibraryForGame('Nintendo 3DS'))?.id).toBe(2);
+    expect((await libraryService.getLibraryForGame('Xbox 360'))?.id).toBe(3);
+    expect((await libraryService.getLibraryForGame('PlayStation Vita'))?.id).toBe(4);
+    expect(await libraryService.getLibraryForGame('PlayStation 4')).toBeUndefined();
   });
 
   test('no platform uses default', async () => {

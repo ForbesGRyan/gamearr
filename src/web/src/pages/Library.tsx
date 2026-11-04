@@ -9,7 +9,7 @@ import MatchFolderModal from '../components/MatchFolderModal';
 import ConfirmModal from '../components/ConfirmModal';
 import { api, SteamGame, GogGame } from '../api/client';
 import { SUCCESS_MESSAGE_TIMEOUT_MS } from '../utils/constants';
-import { libraryPlatformMatchRank } from '../../../shared/platform';
+import { bestLibraryPlatformMatch, libraryPlatformMatchRank } from '../../../shared/platform';
 import {
   useLibraryScanCount,
   useLibraryHealthCount,
@@ -437,11 +437,7 @@ function Library() {
 
       let suggestionWithPlatform = suggestion;
       if (targetPlatform && suggestion.platforms && suggestion.platforms.length > 0) {
-        // Best match by shared rank (exact > same key > same family/short label)
-        const matchingPlatform = suggestion.platforms
-          .map(p => ({ p, rank: libraryPlatformMatchRank(targetPlatform, p) }))
-          .filter(c => c.rank > 0)
-          .sort((a, b) => b.rank - a.rank)[0]?.p;
+        const matchingPlatform = bestLibraryPlatformMatch(targetPlatform, suggestion.platforms);
         if (matchingPlatform) {
           suggestionWithPlatform = { ...suggestion, platforms: [matchingPlatform] };
         }

@@ -12,7 +12,8 @@ import {
   useTestLibraryPath,
 } from '../../queries/settings';
 import { ApiError } from '../../queries/unwrap';
-import { KNOWN_PLATFORMS } from '../../../../shared/platform';
+import { KNOWN_PLATFORMS, pickLibraryForPlatform } from '../../../../shared/platform';
+import { useGames } from '../../queries/games';
 
 interface LibraryFormData {
   name: string;
@@ -49,6 +50,14 @@ export default function LibrariesTab() {
 
   const libraries = librariesQuery.data ?? [];
   const qbCategories = qbCategoriesQuery.data ?? [];
+
+  // Platforms of monitored games whose downloads no library would take
+  const gamesQuery = useGames();
+  const unroutedPlatforms = libraries.some((l) => l.downloadEnabled)
+    ? [...new Set((gamesQuery.data ?? []).filter((g) => g.monitored).map((g) => g.platform))]
+        .filter((p) => !pickLibraryForPlatform(libraries, p))
+        .sort()
+    : [];
   const isLoading = librariesQuery.isLoading;
   const error = librariesQuery.isError
     ? librariesQuery.error instanceof Error
@@ -199,6 +208,14 @@ export default function LibrariesTab() {
 
   return (
     <>
+      {unroutedPlatforms.length > 0 && (
+        <div className="bg-amber-900/40 border border-amber-700 rounded-lg p-4 mb-6 text-sm text-amber-200">
+          No download library takes games for: <strong>{unroutedPlatforms.join(', ')}</strong>.
+          Their downloads will not be assigned to a library. Add a library for that platform,
+          or one with no platform set as a catch-all.
+        </div>
+      )}
+
       {/* Header + About row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Header */}

@@ -10,6 +10,15 @@ describe('platformScoreAdjustment', () => {
   test('no game platform', () => expect(platformScoreAdjustment('Hades NSW', null)).toEqual({ delta: 0, mismatch: false }));
 });
 
+describe('platformScoreAdjustment Switch vs Switch 2', () => {
+  test('Switch 2 release for a Switch game is a mismatch', () =>
+    expect(platformScoreAdjustment('Mario Kart World Switch 2-VENOM', 'Nintendo Switch')).toEqual({ delta: -200, mismatch: true }));
+  test('Switch release for a Switch 2 game is a mismatch', () =>
+    expect(platformScoreAdjustment('Hades NSW-VENOM', 'Nintendo Switch 2')).toEqual({ delta: -200, mismatch: true }));
+  test('Switch update with a version number still matches Switch', () =>
+    expect(platformScoreAdjustment('Hades Switch 2.0.1 Update NSW-VENOM', 'Nintendo Switch')).toEqual({ delta: 10, mismatch: false }));
+});
+
 describe('categoriesOverlap', () => {
   test('parent covers child', () => expect(categoriesOverlap([1180], [1000])).toBe(true));
   test('pc vs console', () => expect(categoriesOverlap([4050], [1000])).toBe(false));
