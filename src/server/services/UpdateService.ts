@@ -5,6 +5,7 @@ import { downloadService } from './DownloadService';
 import type { Game, GameUpdate, NewGameUpdate } from '../db/schema';
 import { logger } from '../utils/logger';
 import { parseVersion, compareVersions } from '../utils/version';
+import { isOtherGame, matchGame, normalizeTitleForMatch } from '../utils/titleMatch';
 import { NotFoundError, ValidationError } from '../utils/errors';
 
 export class UpdateService {
@@ -22,33 +23,42 @@ export class UpdateService {
   /**
    * Check if a release title indicates DLC or additional content
    */
-  isDLC(releaseTitle: string, gameTitle: string): boolean {
-    const dlcPatterns = [
-      /\bDLC\b/i,
-      /\bExpansion\b/i,
-      /\bSeason Pass\b/i,
-      /\bDeluxe Edition\b/i,
-      /\bComplete Edition\b/i,
-      /\bGOTY\b/i,
-      /\bGame of the Year\b/i,
-      /\bUltimate Edition\b/i,
-      /\bGold Edition\b/i,
-      /\bPremium Edition\b/i,
-      /\bCollector'?s Edition\b/i,
-      /\bDefinitive Edition\b/i,
-      /\bLegendary Edition\b/i,
+  /**
+   * editions: also count edition names ("Deluxe Edition", "GOTY") as DLC. Off for a release
+   * that only starts with the game's title: "DOOM Eternal Deluxe Edition" is another game's edition.
+   */
+  isDLC(releaseTitle: string, gameTitle: string, editions = true): boolean {
+    // Matched on normalized titles, so "Deluxe.Edition" and "Collector's Edition" count
+    const contentPatterns = [/\bdlc\b/, /\bexpansion\b/, /\bseason pass\b/];
+    // Edition names only mean DLC when the release is not a versioned build of the game
+    // ("Hitman.Deluxe.Edition.v2.1" is a version update)
+    const editionPatterns = !editions || parseVersion(releaseTitle) ? [] : [
+      /\bdeluxe edition\b/,
+      /\bcomplete edition\b/,
+      /\b(?:goty|game of the year)\b/,
+      /\bultimate edition\b/,
+      /\bgold edition\b/,
+      /\bpremium edition\b/,
+      /\bcollectors? edition\b/,
+      /\bdefinitive edition\b/,
+      /\blegendary edition\b/,
     ];
+    const dlcPatterns = [...contentPatterns, ...editionPatterns];
+    const releaseNorm = normalizeTitleForMatch(releaseTitle);
+    const gameNorm = normalizeTitleForMatch(gameTitle);
 
-    // Check for explicit DLC patterns
+    // Check for explicit DLC patterns, ignoring edition words the game's own title has
+    // (an owned "Digital Deluxe Edition" is not DLC of itself)
     for (const pattern of dlcPatterns) {
-      if (pattern.test(releaseTitle)) {
+      if (pattern.test(releaseNorm) && !pattern.test(gameNorm)) {
         return true;
       }
     }
 
     // Check if title contains game title + extra content indicator
-    const gameTitleLower = gameTitle.toLowerCase();
-    const releaseTitleLower = releaseTitle.toLowerCase();
+    // Apostrophes dropped on both sides: releases write "Sid Meiers" for "Sid Meier's"
+    const gameTitleLower = gameTitle.toLowerCase().replace(/['’]/g, '');
+    const releaseTitleLower = releaseTitle.toLowerCase().replace(/['’]/g, '');
 
     if (releaseTitleLower.includes(gameTitleLower)) {
       // Check for content after the game title
@@ -162,6 +172,20 @@ export class UpdateService {
       }
 
       if (existingTitles.has(release.title)) {
+        continue;
+      }
+
+      // The search query drops edition suffixes, so it also returns other games in the
+      // series ("Hitman 3" for "Hitman: GOTY Edition"). Confidence is not used here: the
+      // update/patch penalty makes most real updates low confidence.
+      const titleMatch = matchGame(release.title, game);
+      if (
+        isOtherGame(titleMatch) ||
+        // Title plus other words: an update only when it is the game's DLC ("Civilization VI -
+        // Gathering Storm"), not another game that starts with the title ("DOOM Eternal")
+        (titleMatch.kind === 'extra' && !titleMatch.dlc && !this.isDLC(release.title, game.title, false)) ||
+        (titleMatch.kind === 'partial' && titleMatch.ratio < 1)
+      ) {
         continue;
       }
 

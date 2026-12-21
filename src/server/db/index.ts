@@ -99,6 +99,8 @@ function initializeSchema() {
         protondb_tier TEXT,
         protondb_score INTEGER,
         protondb_last_sync INTEGER,
+        igdb_game_type INTEGER,
+        igdb_version_parent INTEGER,
         added_at INTEGER NOT NULL DEFAULT (unixepoch()),
         UNIQUE(igdb_id, platform)
       )
@@ -461,6 +463,8 @@ function runMigrations() {
   addColumnIfMissing('games', 'protondb_tier', 'TEXT');
   addColumnIfMissing('games', 'protondb_score', 'INTEGER');
   addColumnIfMissing('games', 'protondb_last_sync', 'INTEGER');
+  addColumnIfMissing('games', 'igdb_game_type', 'INTEGER');
+  addColumnIfMissing('games', 'igdb_version_parent', 'INTEGER');
 
   // Releases table migrations (SABnzbd / second download client support)
   addColumnIfMissing('releases', 'protocol', "TEXT DEFAULT 'torrent'");

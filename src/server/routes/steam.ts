@@ -10,6 +10,7 @@ import type { NewGame } from '../db/schema';
 import type { SteamImportSSEEvent } from '../../shared/types';
 import { formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { igdbEditionFields } from '../utils/igdbEdition';
 
 const router = new Hono();
 
@@ -305,6 +306,7 @@ router.post('/import', async (c) => {
           developer: igdbData.developer,
           publisher: igdbData.publisher,
           gameModes: igdbData.gameModes ? JSON.stringify(igdbData.gameModes) : null,
+          ...igdbEditionFields(igdbData),
         };
 
         const newGame = await gameService.createGameIfAbsent(gameData);
@@ -506,6 +508,7 @@ router.post('/import-stream', async (c) => {
                 developer: igdbData.developer,
                 publisher: igdbData.publisher,
                 gameModes: igdbData.gameModes ? JSON.stringify(igdbData.gameModes) : null,
+                ...igdbEditionFields(igdbData),
               };
 
               const newGame = await gameService.createGameIfAbsent(gameData);

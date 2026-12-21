@@ -5,7 +5,7 @@ import { logger } from '../utils/logger';
 import { jobRegistry } from './JobRegistry';
 
 /**
- * Background job: scans for games missing metadata and enqueues a metadata.refresh
+ * Background job: scans for games missing metadata (or IGDB edition info) and enqueues a metadata.refresh
  * task for each. Actual IGDB work runs in the queue worker.
  */
 export class MetadataRefreshJob {
@@ -49,7 +49,8 @@ export class MetadataRefreshJob {
     this.isRunning = true;
     try {
       const allGames = await gameRepository.findAll();
-      const needs = allGames.filter((g) => g.summary === null && g.igdbId);
+      // Missing metadata, or IGDB edition info not fetched yet (backfill for release matching)
+      const needs = allGames.filter((g) => (g.summary === null || g.igdbGameType === null) && g.igdbId);
       if (needs.length === 0) {
         logger.debug('No games need metadata refresh');
         return;
