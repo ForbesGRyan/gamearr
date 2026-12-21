@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 import type { Game } from '../db/schema';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
+import { isOtherGame, matchGame } from '../utils/titleMatch';
 import { platformKey } from '../../shared/platform';
 import { categoriesOverlap, platformScoreAdjustment } from '../utils/releasePlatform';
 import { jobRegistry } from './JobRegistry';
@@ -265,7 +266,6 @@ export class RssSync {
     let matchConfidence: 'high' | 'medium' | 'low' = 'medium';
 
     const releaseTitleLower = release.title.toLowerCase();
-    const gameTitleLower = game.title.toLowerCase();
 
     // Detect release type (full, update, patch, dlc)
     const releaseType = detectReleaseType(release.title);
@@ -287,28 +287,29 @@ export class RssSync {
       logger.debug(`RSS: Platform mismatch for "${release.title}": game is ${game.platform}`);
     }
 
-    // Normalize game title for matching (remove special characters, handle common patterns)
-    const normalizedGameTitle = this.normalizeTitle(gameTitleLower);
-    const normalizedReleaseTitle = this.normalizeTitle(releaseTitleLower);
-
-    // Title matching - check if game title is contained in release title
-    if (normalizedReleaseTitle.includes(normalizedGameTitle)) {
+    // Title matching (shared with IndexerService): full title, title without its
+    // edition suffix (releases rarely carry it, but it may also be the base game), or word overlap
+    const titleMatch = matchGame(release.title, game);
+    if (titleMatch.kind === 'full') {
       score += 50;
       matchConfidence = 'high';
+    } else if (isOtherGame(titleMatch)) {
+      // Sequel, spin-off, or the original of a wanted remaster
+      score -= 60;
+      matchConfidence = 'low';
+    } else if (titleMatch.kind === 'base') {
+      score += 30;
+    } else if (titleMatch.kind === 'extra') {
+      // Title plus other words: may be the game with an expansion, or an expansion alone
+      score += 15;
+    } else if (titleMatch.kind === 'partial' && titleMatch.ratio >= 0.8) {
+      score += 30;
+      matchConfidence = 'high';
+    } else if (titleMatch.kind === 'partial' && titleMatch.ratio >= 0.5) {
+      score += 15;
     } else {
-      // Check for partial word matches
-      const gameWords = normalizedGameTitle.split(/\s+/).filter((w) => w.length > 2);
-      const matchedWords = gameWords.filter((word) => normalizedReleaseTitle.includes(word));
-
-      if (gameWords.length > 0 && matchedWords.length / gameWords.length >= 0.8) {
-        score += 30;
-        matchConfidence = 'high';
-      } else if (gameWords.length > 0 && matchedWords.length / gameWords.length >= 0.5) {
-        score += 15;
-      } else {
-        score -= 60;
-        matchConfidence = 'low';
-      }
+      score -= 60;
+      matchConfidence = 'low';
     }
 
     // A wrong-platform release is never a confident match (applied after title matching so it sticks)
@@ -366,17 +367,6 @@ export class RssSync {
       matchConfidence,
       releaseType,
     };
-  }
-
-  /**
-   * Normalize a title for matching
-   */
-  private normalizeTitle(title: string): string {
-    return title
-      .replace(/['']/g, '') // Remove apostrophes
-      .replace(/[^a-z0-9\s]/g, ' ') // Replace special chars with spaces
-      .replace(/\s+/g, ' ') // Normalize whitespace
-      .trim();
   }
 
   /**

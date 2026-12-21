@@ -266,7 +266,7 @@ export class IGDBClient {
           fields name, cover.image_id, first_release_date, summary, platforms.name,
                  genres.name, total_rating, game_modes.name,
                  involved_companies.company.name, involved_companies.developer, involved_companies.publisher,
-                 similar_games.name, similar_games.cover.image_id, game_type,
+                 similar_games.name, similar_games.cover.image_id, game_type, version_parent,
                  multiplayer_modes.*, themes.name, websites.category, websites.url;
           where name ~ *"${escapedName}"* & game_type = (0,3,4,8,9,10,11);
           limit ${limit};
@@ -324,7 +324,7 @@ export class IGDBClient {
       fields name, cover.image_id, first_release_date, summary, platforms.name,
              genres.name, total_rating, game_modes.name,
              involved_companies.company.name, involved_companies.developer, involved_companies.publisher,
-             similar_games.name, similar_games.cover.image_id, game_type,
+             similar_games.name, similar_games.cover.image_id, game_type, version_parent,
              multiplayer_modes.*, themes.name, websites.category, websites.url;
       where game_type = (0,3,4,8,9,10,11);
       limit ${limit};
@@ -348,7 +348,7 @@ export class IGDBClient {
       fields name, cover.url, cover.image_id, first_release_date, platforms.name, summary,
              genres.name, total_rating, game_modes.name,
              involved_companies.company.name, involved_companies.developer, involved_companies.publisher,
-             similar_games.name, similar_games.cover.image_id,
+             similar_games.name, similar_games.cover.image_id, game_type, version_parent,
              multiplayer_modes.*, themes.name, websites.category, websites.url;
       where id = ${igdbId};
     `;
@@ -527,6 +527,8 @@ export class IGDBClient {
       gameModes,
       similarGames,
       multiplayer,
+      igdbGameType: game.game_type,
+      igdbVersionParent: game.version_parent,
       steamAppId,
       gogId,
       epicId,
@@ -571,7 +573,7 @@ export class IGDBClient {
       fields name, cover.image_id, first_release_date, summary, platforms.name,
              genres.name, total_rating, game_modes.name,
              involved_companies.company.name, involved_companies.developer, involved_companies.publisher,
-             similar_games.name, similar_games.cover.image_id,
+             similar_games.name, similar_games.cover.image_id, game_type, version_parent,
              multiplayer_modes.*, themes.name, websites.category, websites.url;
       where id = (${gameIds.join(',')});
       limit ${limit};
