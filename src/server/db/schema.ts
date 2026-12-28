@@ -51,6 +51,12 @@ export const games = sqliteTable('games', {
   publisher: text('publisher'),
   gameModes: text('game_modes'), // JSON array of game mode names
   similarGames: text('similar_games'), // JSON array of {igdbId, name, coverUrl}
+  // IGDB edition info, used to tell a store edition from a remaster in release matching.
+  // igdbGameType: IGDB game_type id (0 main, 3 bundle, 8 remake, 9 remaster, ...); -1 when
+  // fetched but IGDB gave none; null when not fetched yet (the metadata job backfills it).
+  igdbGameType: integer('igdb_game_type'),
+  // IGDB id of the base game when this entry is an edition of it ("Digital Deluxe Edition")
+  igdbVersionParent: integer('igdb_version_parent'),
   // Update tracking fields
   installedVersion: text('installed_version'), // Current downloaded version (e.g., "v1.2.3")
   installedQuality: text('installed_quality'), // Quality of installed release (GOG, Scene, etc.)

@@ -6,7 +6,8 @@ import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import type { Game } from '../db/schema';
 import { logger } from '../utils/logger';
 import { NotConfiguredError } from '../utils/errors';
-import { cleanSearchQuery } from '../utils/searchQuery';
+import { cleanSearchQuery, stripEditionSuffix } from '../utils/searchQuery';
+import { isAcceptableTitle, isOtherGame, matchGame, normalizeTitleForMatch, searchTitleForGame } from '../utils/titleMatch';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
 import { platformScoreAdjustment, passesPlatformAutoGrabGate } from '../utils/releasePlatform';
 
@@ -237,8 +238,10 @@ export class IndexerService {
    * Build search query from game info
    */
   private buildSearchQuery(game: Game): string {
-    // Use only the game title for broader search results
-    return this.normalizeSearchQuery(game.title);
+    // Use only the game title for broader search results. Indexers match literally,
+    // so a store-edition suffix ("Digital Deluxe Edition") would return nothing.
+    // A separate product's qualifier ("Legendary Edition") is kept: see searchTitleForGame
+    return this.normalizeSearchQuery(searchTitleForGame(game));
   }
 
   /**
@@ -253,8 +256,7 @@ export class IndexerService {
     let score = 100; // Base score
     let matchConfidence: 'high' | 'medium' | 'low' = 'medium';
 
-    const releaseTitleLower = release.title.toLowerCase();
-    const gameTitleLower = game.title.toLowerCase();
+    const releaseTitleNorm = normalizeTitleForMatch(release.title);
 
     // Detect release type (full, update, patch, dlc)
     const releaseType = detectReleaseType(release.title);
@@ -273,27 +275,32 @@ export class IndexerService {
       logger.debug(`Platform mismatch for "${release.title}": game is ${game.platform}`);
     }
 
-    // Title matching
-    if (releaseTitleLower.includes(gameTitleLower)) {
+    // Title matching (shared with RssSync). A release with only the title minus its
+    // edition suffix ranks below one with the full title: releases rarely carry the
+    // suffix, but for "Skyrim Special Edition" the shorter title is the original game.
+    const titleMatch = matchGame(release.title, game);
+    if (titleMatch.kind === 'full') {
       score += 50;
       matchConfidence = 'high';
+    } else if (isOtherGame(titleMatch)) {
+      // Sequel, spin-off, or the original of a wanted remaster
+      score -= 50;
+      matchConfidence = 'low';
+    } else if (titleMatch.kind === 'base') {
+      score += 30;
+    } else if (titleMatch.kind === 'extra') {
+      // Title plus other words: may be the game with an expansion, or an expansion alone
+      score += 25;
+    } else if (titleMatch.kind === 'partial' && titleMatch.ratio >= 0.75) {
+      score += 25;
     } else {
-      // Check for partial matches
-      const gameWords = gameTitleLower.split(/\s+/);
-      const matchedWords = gameWords.filter((word) =>
-        word.length > 3 && releaseTitleLower.includes(word)
-      );
-
-      if (matchedWords.length / gameWords.length > 0.5) {
-        score += 25;
-      } else {
-        score -= 50;
-        matchConfidence = 'low';
-      }
+      // Another game in the series, or too little of the title
+      score -= 50;
+      matchConfidence = 'low';
     }
 
     // Year matching
-    if (game.year && releaseTitleLower.includes(game.year.toString())) {
+    if (game.year && releaseTitleNorm.includes(game.year.toString())) {
       score += 20;
     }
 
@@ -355,13 +362,17 @@ export class IndexerService {
     try {
       const enhanced = await Promise.all(
         releases.map(async (release) => {
+          // A different game embeds close to the wanted one ("Hitman 3" vs "Hitman", the
+          // original of a remake), so similarity only adds to an acceptable title match
+          if (!isAcceptableTitle(matchGame(release.title, game))) return release;
+
           // Clean the release title to extract the game name part
           const cleanedTitle = cleanSearchQuery(release.title);
 
           // Get semantic similarity score (0-1)
           const similarity = await semanticSearchService.scoreReleaseSimilarity(
             cleanedTitle,
-            game.title
+            stripEditionSuffix(game.title)
           );
 
           // Add bonus points based on similarity (max 40 points for perfect match)
@@ -400,6 +411,14 @@ export class IndexerService {
     const minSeeders = await settingsService.getAutoGrabMinSeeders();
 
     if (release.score < minScore || release.seeders < minSeeders) return false;
+
+    // Never auto-grab another game or a doubtful title: the search query drops edition
+    // suffixes, so "Hitman" results include "Hitman 3". Judged on the title, not on
+    // matchConfidence, which a low score alone can lower (the min score decides that).
+    if (!isAcceptableTitle(matchGame(release.title, game))) {
+      logger.debug(`Auto-grab rejected "${release.title}" for ${game.title}: not a confident title match`);
+      return false;
+    }
 
     // Strict platform gate: console games never auto-grab PC (or wrong-platform) releases
     const gameCats = await settingsService.getProwlarrCategoriesForPlatform(game.platform);

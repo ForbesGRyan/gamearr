@@ -98,3 +98,47 @@ export function cleanSearchQuery(title: string): string {
 
   return cleaned;
 }
+
+// Qualifiers that, followed by "Edition", name a store edition rather than a different game
+const EDITION_QUALIFIER =
+  "(?:game of the year|goty|digital deluxe|super deluxe|deluxe|complete|definitive|ultimate|gold|premium|" +
+  "special|limited|collector['’]?s|standard|enhanced|legendary|anniversary|digital|royal|platinum|launch)";
+
+// A trailing suffix that names an edition of the game, tried in order
+const EDITION_WORD = "(?:edition|goty|game of the year|director['’]?s cut)";
+const TRAILING_EDITION_PATTERNS: RegExp[] = [
+  // "Title Digital Deluxe Edition", "Title: Skyrim Special Edition" (keeps "Skyrim"),
+  // "Title - The Definitive Edition"
+  new RegExp(`\\s+(?:the\\s+)?(?:${EDITION_QUALIFIER}\\s+)+edition\\s*$`, 'i'),
+  // "Title (GOTY Edition)", "Title [Deluxe Edition]"
+  new RegExp(`\\s*[([][^)\\]]*\\b${EDITION_WORD}[)\\]]\\s*$`, 'i'),
+  // "Title: Java Edition", "Title - Director's Cut": at most one other word before the edition
+  // word, so a subtitle ("World - Iceborne Master Edition") is never taken with it
+  new RegExp(`\\s*(?::|\\s[-–—]\\s)\\s*(?:(?!-\\s)[^\\s:–—]+\\s+)?${EDITION_WORD}\\s*$`, 'i'),
+  // "Title GOTY"
+  /\s+(?:goty|director['’]?s cut)\s*$/i,
+  // Separator left dangling by an earlier strip: "Title:" or "Title -"
+  /\s*(?::|\s[-–—])\s*$/,
+];
+
+/**
+ * Strip a trailing edition suffix from a game title, e.g.
+ * "Civilization VI: Digital Deluxe Edition" -> "Civilization VI".
+ *
+ * Unlike cleanSearchQuery (built for scene release names), this only removes
+ * suffixes that name an edition, so titles like "Dark Souls Remastered" or
+ * "Halo: The Master Chief Collection" are left alone. Used to build indexer
+ * queries, which match literally and return nothing for edition names.
+ */
+export function stripEditionSuffix(title: string): string {
+  let result = title.trim();
+  let previous: string;
+  do {
+    previous = result;
+    for (const pattern of TRAILING_EDITION_PATTERNS) {
+      const stripped = result.replace(pattern, '').trim();
+      if (stripped.length > 0) result = stripped;
+    }
+  } while (result !== previous);
+  return result;
+}

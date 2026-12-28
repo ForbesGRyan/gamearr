@@ -25,6 +25,8 @@ const gameFields = {
   publisher: games.publisher,
   gameModes: games.gameModes,
   similarGames: games.similarGames,
+  igdbGameType: games.igdbGameType,
+  igdbVersionParent: games.igdbVersionParent,
   installedVersion: games.installedVersion,
   installedQuality: games.installedQuality,
   latestVersion: games.latestVersion,

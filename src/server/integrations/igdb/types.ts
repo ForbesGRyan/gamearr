@@ -51,6 +51,8 @@ export interface IGDBGame {
   aggregated_rating?: number;
   total_rating?: number;
   category?: number; // 0 = main game, 1 = DLC, 2 = expansion, etc.
+  game_type?: number; // 0 main, 3 bundle, 8 remake, 9 remaster, 10 expanded game, 11 port, ...
+  version_parent?: number; // base game's id when this entry is an edition of it
   game_modes?: Array<{
     id: number;
     name: string;
@@ -111,6 +113,9 @@ export interface GameSearchResult {
   }>;
   multiplayer?: MultiplayerInfo;
   themes?: string[];
+  // IGDB edition info (see games.igdbGameType / igdbVersionParent)
+  igdbGameType?: number;
+  igdbVersionParent?: number;
   // External store IDs (extracted from IGDB websites)
   steamAppId?: number;
   gogId?: string;

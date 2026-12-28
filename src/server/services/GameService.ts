@@ -18,6 +18,7 @@ import { logger } from '../utils/logger';
 import { isSamePlatform, platformKey, platformLabel, platformSlug, pickPlatformForLibrary, pickPreferredPlatform } from '../../shared/platform';
 import { libraryService } from './LibraryService';
 import { NotConfiguredError, NotFoundError, ConflictError } from '../utils/errors';
+import { igdbEditionFields } from '../utils/igdbEdition';
 
 export class GameService {
   /**
@@ -312,6 +313,7 @@ export class GameService {
       developer: igdbGame.developer || null,
       publisher: igdbGame.publisher || null,
       gameModes: igdbGame.gameModes ? JSON.stringify(igdbGame.gameModes) : null,
+      ...igdbEditionFields(igdbGame, true),
       similarGames: igdbGame.similarGames
         ? JSON.stringify(igdbGame.similarGames)
         : null,
@@ -559,6 +561,7 @@ export class GameService {
       developer: igdbGame.developer || null,
       publisher: igdbGame.publisher || null,
       gameModes: igdbGame.gameModes ? JSON.stringify(igdbGame.gameModes) : null,
+      ...igdbEditionFields(igdbGame, true),
       similarGames: igdbGame.similarGames ? JSON.stringify(igdbGame.similarGames) : null,
     };
 

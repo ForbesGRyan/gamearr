@@ -2,6 +2,7 @@ import { gameRepository } from '../../repositories/GameRepository';
 import { igdbClient } from '../../integrations/igdb/IGDBClient';
 import { logger } from '../../utils/logger';
 import type { HandlerRegistration, TaskHandler } from '../types';
+import { igdbEditionFields } from '../../utils/igdbEdition';
 
 interface MetadataRefreshPayload {
   gameId: number;
@@ -28,6 +29,8 @@ const handler: TaskHandler = async ({ payload }) => {
   const igdbGame = await igdbClient.getGame(game.igdbId);
   if (!igdbGame) {
     logger.warn(`metadata.refresh: IGDB returned no data for ${game.title} (${game.igdbId})`);
+    // Mark edition info as checked so the scan does not queue this game again every run
+    if (game.igdbGameType === null) await gameRepository.update(game.id, { igdbGameType: -1 });
     return;
   }
 
@@ -38,6 +41,7 @@ const handler: TaskHandler = async ({ payload }) => {
     developer: igdbGame.developer || null,
     publisher: igdbGame.publisher || null,
     gameModes: igdbGame.gameModes ? JSON.stringify(igdbGame.gameModes) : null,
+    ...igdbEditionFields(igdbGame, true),
     similarGames: igdbGame.similarGames ? JSON.stringify(igdbGame.similarGames) : null,
   });
   logger.info(`metadata.refresh: updated ${game.title}`);
