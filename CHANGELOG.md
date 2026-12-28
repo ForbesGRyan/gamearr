@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.3.0 (2026-12-28)
+
+### Highlights
+
+Gamearr now handles console games as well as PC. Each game is tracked per platform, and searching, auto-grab and download routing all go by that platform. (#11, #13, #14)
+
+- **One game, several platforms** - The same IGDB game can be added once per platform (for example PC and PS5), and each copy has its own in-library state. The Add Game modal has a platform picker.
+- **Search categories per platform** - Prowlarr searches use the categories that match the game's platform. Settings has a new **Platform categories** table for changing the defaults, including custom indexer category IDs.
+- **Download routing by platform** - Downloads go to the library whose platform matches the game best. Libraries have a platform picker, and short names like "PS3" work. A library for one console never takes a sibling console, and games with no matching library fall back to a catch-all library.
+- **Stricter auto-grab for console games** - A console release is only grabbed automatically when its category or title clearly names the game's platform. RSS scoring takes the platform into account too. Manual search is still unfiltered.
+- **Platform in the Library** - Platform badges on cards, the overview, the mobile view and the table, plus filtering and search by platform.
+- **Nintendo Switch 2 support** - Switch 2 is detected in release titles and kept apart from the original Switch.
+
+### Bug Fixes
+
+- **Edition titles now find releases** - Searches for games with store-edition names (such as "Digital Deluxe Edition" or "Game of the Year Edition") returned 0 releases. Gamearr now searches without those suffixes and matches releases using the title and IGDB's edition info. (#12)
+- "Microsoft Windows" is treated as PC. Pickers list PC first, and old `/game/pc` links still work.
+- Mac and Linux libraries no longer take Windows PC games, and PC Engine is no longer counted as PC.
+- RSS skips games whose platform categories don't overlap the release's categories. PC games use a more lenient category check, custom indexer IDs are ignored in the PC console check, and the feed is unfiltered when no PC categories are set.
+- Discover's torrent text search covers all monitored platforms, and an empty PC category list no longer turns off filtering for the other platforms.
+- Duplicate games are blocked when you edit a game's platform, rematch a game or create a game.
+- Library auto-match and the Discover add flow both use the same platform matching rules.
+- Adding a torrent from the web UI prefers the Windows PC platform and uses the platform you picked.
+- The Settings page refreshes after you save platform categories.
+
+### Upgrade Notes
+
+- On first start, a database migration rebuilds the `games` table so that `(igdb_id, platform)` is unique. It runs automatically and keeps existing game IDs. **Back up your database before upgrading.**
+
 ## v0.2.2 (2026-10-01)
 
 ### Bug Fixes
