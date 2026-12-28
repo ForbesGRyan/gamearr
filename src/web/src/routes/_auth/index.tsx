@@ -19,6 +19,7 @@ const searchSchema = z.object({
   modes: z.string().optional(),
   library: z.coerce.number().optional(),
   stores: z.string().optional(),
+  platforms: z.string().optional(),
 });
 
 export const Route = createFileRoute('/_auth/')({

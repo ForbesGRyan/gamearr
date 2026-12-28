@@ -1,5 +1,5 @@
 import type { Table } from '@tanstack/react-table';
-import type { GameRow } from './libraryColumns';
+import { platformKeyLabel, type GameRow } from './libraryColumns';
 import type { LibraryInfo } from './types';
 
 interface ActiveFilterChipsProps {
@@ -67,6 +67,7 @@ export function ActiveFilterChips({ table, libraries }: ActiveFilterChipsProps) 
     libraryRaw === undefined || libraryRaw === null ? undefined : (libraryRaw as number);
   const genres = (table.getColumn('genres')?.getFilterValue() as string[] | undefined) ?? [];
   const modes = (table.getColumn('gameModes')?.getFilterValue() as string[] | undefined) ?? [];
+  const platforms = (table.getColumn('platform')?.getFilterValue() as string[] | undefined) ?? [];
   const stores = (table.getColumn('stores')?.getFilterValue() as string[] | undefined) ?? [];
 
   const libraryName = libraryId !== undefined ? libraries.find((l) => l.id === libraryId)?.name : undefined;
@@ -77,7 +78,8 @@ export function ActiveFilterChips({ table, libraries }: ActiveFilterChipsProps) 
     (libraryId !== undefined ? 1 : 0) +
     genres.length +
     modes.length +
-    stores.length;
+    stores.length +
+    platforms.length;
 
   if (total === 0) return null;
 
@@ -109,6 +111,18 @@ export function ActiveFilterChips({ table, libraries }: ActiveFilterChipsProps) 
           onRemove={() => table.getColumn('libraryId')?.setFilterValue(undefined)}
         />
       )}
+      {platforms.map((p) => {
+        const ex = isExcluded(p);
+        return (
+          <Chip
+            key={`platform-${p}`}
+            label={platformKeyLabel(table.getCoreRowModel().rows.map((r) => r.original), bareValue(p))}
+            excluded={ex}
+            color={ex ? 'bg-red-600 hover:bg-red-500' : 'bg-teal-600 hover:bg-teal-500'}
+            onRemove={() => removeArr('platform', platforms, p)}
+          />
+        );
+      })}
       {stores.map((s) => {
         const ex = isExcluded(s);
         return (

@@ -5,6 +5,7 @@ import { useSearchGames } from '../queries/search';
 import { useAddGame } from '../queries/games';
 import { useToast } from '../contexts/ToastContext';
 import { CloseIcon, GamepadIcon } from './Icons';
+import { platformKey } from '../../../shared/platform';
 
 interface ImportDownloadModalProps {
   isOpen: boolean;
@@ -56,10 +57,12 @@ function ImportDownloadModal({ isOpen, onClose, onImported, download }: ImportDo
     const newSelections: Record<number, string> = {};
     for (const game of searchResults) {
       if (game.platforms && game.platforms.length > 0) {
-        const pcPlatform = game.platforms.find(p =>
-          p.toLowerCase().includes('pc') || p.toLowerCase().includes('windows')
-        );
-        newSelections[game.igdbId] = pcPlatform || game.platforms[0];
+        // Prefer a platform not already in the library, then PC
+        const owned = new Set((game.libraryPlatforms ?? []).map(platformKey));
+        const addable = game.platforms.filter(p => !owned.has(platformKey(p)));
+        const pool = addable.length > 0 ? addable : game.platforms;
+        const pcPlatform = pool.find(p => platformKey(p) === 'pc');
+        newSelections[game.igdbId] = pcPlatform || pool[0];
       }
     }
     setSelectedPlatforms(prev => ({ ...prev, ...newSelections }));
@@ -117,6 +120,12 @@ function ImportDownloadModal({ isOpen, onClose, onImported, download }: ImportDo
     e.preventDefault();
     setError(null);
     setSubmittedQuery(searchQuery.trim());
+  };
+
+  // Library entry for the currently selected platform of a search result (if owned)
+  const ownedEntry = (game: SearchResult) => {
+    const platform = selectedPlatforms[game.igdbId] || game.platforms?.[0] || 'PC';
+    return game.libraryEntries?.find(e => platformKey(e.platform) === platformKey(platform));
   };
 
   const handleImportGame = async (game: SearchResult) => {
@@ -286,9 +295,9 @@ function ImportDownloadModal({ isOpen, onClose, onImported, download }: ImportDo
                     </div>
 
                     <div className="flex-shrink-0 flex items-center">
-                      {game.existingGameId ? (
+                      {ownedEntry(game) ? (
                         <a
-                          href={`/games/${game.existingGameId}`}
+                          href={`/games/${ownedEntry(game)!.id}`}
                           onClick={onClose}
                           className="bg-blue-600 hover:bg-blue-700 px-4 py-2 min-h-[44px] rounded transition text-white text-center"
                         >

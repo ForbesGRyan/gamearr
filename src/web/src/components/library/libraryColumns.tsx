@@ -3,6 +3,8 @@ import type { ColumnDef, FilterFn, RowData, SortingFn } from '@tanstack/react-ta
 import { getCoverUrl } from '../../utils/images';
 import { getGameSlugs } from '../../utils/slug';
 import StoreIcon from '../StoreIcon';
+import PlatformBadge from '../PlatformBadge';
+import { matchesPlatformFilter, platformKey, platformLabel } from '../../../../shared/platform';
 import {
   EyeIcon,
   EyeSlashIcon,
@@ -45,6 +47,9 @@ const storeSortFn: SortingFn<GameRow> = (a, b) => {
   return av.localeCompare(bv, undefined, { sensitivity: 'base' });
 };
 
+const platformSortFn: SortingFn<GameRow> = (a, b) =>
+  platformLabel(a.original.platform).localeCompare(platformLabel(b.original.platform), undefined, { sensitivity: 'base' });
+
 const addedAtSortFn: SortingFn<GameRow> = (a, b) => {
   const av = a.original.addedAt ? Date.parse(a.original.addedAt) : 0;
   const bv = b.original.addedAt ? Date.parse(b.original.addedAt) : 0;
@@ -85,6 +90,15 @@ const storeFilterFn: FilterFn<GameRow> = (row, _columnId, filterValue: string[])
   return includes.some((s) => names.includes(s));
 };
 
+const platformFilterFn: FilterFn<GameRow> = (row, _columnId, filterValue: string[]) =>
+  matchesPlatformFilter(row.original.platform, filterValue);
+
+/** Display label for a platform key, taken from the first game that has that key. */
+export function platformKeyLabel(games: GameRow[], key: string): string {
+  const g = games.find((x) => platformKey(x.platform) === key);
+  return g ? platformLabel(g.platform) : key;
+}
+
 const monitoredFilterFn: FilterFn<GameRow> = (row, _columnId, filterValue) => {
   if (!filterValue || filterValue === 'all') return true;
   return filterValue === 'monitored' ? row.original.monitored : !row.original.monitored;
@@ -109,6 +123,8 @@ export const gameGlobalFilterFn: FilterFn<GameRow> = (row, _columnId, filterValu
   if (g.developer?.toLowerCase().includes(q)) return true;
   if (g.publisher?.toLowerCase().includes(q)) return true;
   if (g.parsedGenres.some((genre) => genre.toLowerCase().includes(q))) return true;
+  if (g.platform?.toLowerCase().includes(q)) return true;
+  if (g.platform && platformLabel(g.platform).toLowerCase().includes(q)) return true;
   return false;
 };
 gameGlobalFilterFn.autoRemove = (val: string) => !val?.trim();
@@ -278,6 +294,16 @@ export const libraryColumns: ColumnDef<GameRow>[] = [
     sortingFn: 'alphanumeric',
   },
   {
+    id: 'platform',
+    accessorFn: (row) => platformKey(row.platform),
+    header: 'Platform',
+    cell: ({ row }) => <PlatformBadge platform={row.original.platform} />,
+    sortingFn: platformSortFn,
+    filterFn: platformFilterFn,
+    enableSorting: true,
+    enableGlobalFilter: false,
+  },
+  {
     id: 'year',
     accessorKey: 'year',
     header: 'Year',
@@ -381,7 +407,8 @@ export const libraryColumns: ColumnDef<GameRow>[] = [
   },
 ];
 
-export const DEFAULT_HIDDEN_COLUMNS = {
+export const DEFAULT_COLUMN_VISIBILITY = {
+  platform: true,
   libraryId: false,
   gameModes: false,
   addedAt: false,

@@ -7,8 +7,10 @@ import { downloadService } from '../services/DownloadService';
 import { logger } from '../utils/logger';
 import { validatePathWithinBase } from '../utils/pathSecurity';
 import { settingsService } from '../services/SettingsService';
-import { PathTraversalError, formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
+import { ConflictError, PathTraversalError, formatErrorResponse, getHttpStatusCode, ErrorCode } from '../utils/errors';
 import { cleanSearchQuery } from '../utils/searchQuery';
+import type { Game } from '../db/schema';
+import { igdbEditionFields } from '../utils/igdbEdition';
 
 // Validation schemas
 const autoMatchSchema = z.object({
@@ -39,6 +41,8 @@ const matchSchema = z.object({
     publisher: z.string().nullable().optional(),
     gameModes: z.array(z.string()).optional(),
     themes: z.array(z.string()).optional(),
+    igdbGameType: z.number().int().optional(),
+    igdbVersionParent: z.number().int().optional(),
     similarGames: z.array(z.union([
       z.number(),
       z.object({ igdbId: z.number(), name: z.string().optional(), coverUrl: z.string().optional() })
@@ -189,34 +193,35 @@ library.post('/match', zValidator('json', matchSchema), async (c) => {
       ? new Date(igdbGame.first_release_date * 1000).getFullYear()
       : null);
     const gameCoverUrl = igdbGame.coverUrl || igdbGame.cover?.url || null;
-    const firstPlatform = igdbGame.platforms?.[0];
-    const gamePlatform = (typeof firstPlatform === 'object' && firstPlatform !== null ? firstPlatform.name : firstPlatform) || 'PC';
+    const gamePlatform = await gameService.resolveLibraryMatchPlatform(igdbGame.platforms, { libraryId, folderPath });
 
-    // Check if game already exists
-    const existingGame = await gameService.findByIgdbId(gameIgdbId!);
+    // Check if this game already exists for the chosen platform
+    const existingGame = await gameService.findByIgdbIdAndPlatform(gameIgdbId!, gamePlatform);
 
     let game;
     let wasExisting = false;
 
-    if (existingGame) {
+    const linkExisting = async (existing: Game) => {
       // Game already exists - link folder to it and update status
-      logger.info(`Game "${existingGame.title}" already exists, linking folder to it`);
-
-      game = await gameService.updateGame(existingGame.id, {
-        status: 'downloaded',
-        folderPath: folderPath || existingGame.folderPath,
-        store: store || existingGame.store,
-        libraryId: libraryId || existingGame.libraryId,
-      });
-
+      logger.info(`Game "${existing.title}" already exists, linking folder to it`);
       wasExisting = true;
+      return gameService.updateGame(existing.id, {
+        status: 'downloaded',
+        folderPath: folderPath || existing.folderPath,
+        store: store || existing.store,
+        libraryId: libraryId || existing.libraryId,
+      });
+    };
+
+    if (existingGame) {
+      game = await linkExisting(existingGame);
     } else {
       // Get the default update policy from settings
       const defaultUpdatePolicy = await settingsService.getSetting('default_update_policy') as 'notify' | 'auto' | 'ignore' | null;
 
       // Create new game with downloaded status (since it's already in library)
       // Include metadata if available from GameSearchResult format
-      game = await gameService.createGame({
+      const created = await gameService.createGameIfAbsent({
         igdbId: gameIgdbId!,
         title: gameTitle!,
         year: gameYear,
@@ -235,10 +240,19 @@ library.post('/match', zValidator('json', matchSchema), async (c) => {
         developer: igdbGame.developer || null,
         publisher: igdbGame.publisher || null,
         gameModes: igdbGame.gameModes ? JSON.stringify(igdbGame.gameModes) : null,
+        ...igdbEditionFields(igdbGame),
         similarGames: igdbGame.similarGames
           ? JSON.stringify(igdbGame.similarGames)
           : null,
       });
+      if (created) {
+        game = created;
+      } else {
+        // Lost a race / PC spelling clash: link the entry that now exists
+        const raced = await gameService.findByIgdbIdAndPlatform(gameIgdbId!, gamePlatform);
+        if (!raced) throw new ConflictError('Game already exists in library');
+        game = await linkExisting(raced);
+      }
     }
 
     // Match folder to game if folderPath is provided (marks it as matched so it won't show in future scans)

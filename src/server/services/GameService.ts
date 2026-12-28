@@ -15,7 +15,10 @@ import type { Game, NewGame, Release, DownloadHistory } from '../db/schema';
 import type { GameSearchResult } from '../integrations/igdb/types';
 import type { GameWithStores, GameStoreInfo, GameFolderInfo } from '../../shared/types';
 import { logger } from '../utils/logger';
+import { isSamePlatform, platformKey, platformLabel, platformSlug, pickPlatformForLibrary, pickPreferredPlatform } from '../../shared/platform';
+import { libraryService } from './LibraryService';
 import { NotConfiguredError, NotFoundError, ConflictError } from '../utils/errors';
+import { igdbEditionFields } from '../utils/igdbEdition';
 
 export class GameService {
   /**
@@ -261,16 +264,17 @@ export class GameService {
    * libraryId can be specified to assign the game to a specific library
    */
   async addGameFromIGDB(igdbId: number, monitored: boolean = true, store?: string | null, libraryId?: number, status?: 'wanted' | 'downloading' | 'downloaded', platform?: string): Promise<Game> {
-    // Check if game already exists
-    const existing = await gameRepository.findByIgdbId(igdbId);
-    if (existing) {
-      throw new ConflictError('Game already exists in library');
-    }
-
     // Fetch game details from IGDB
     const igdbGame = await igdbClient.getGame(igdbId);
     if (!igdbGame) {
       throw new NotFoundError('IGDB game', igdbId);
+    }
+
+    // Check if this game already exists for the same platform
+    const finalPlatform = platform || this.pickPreferredPlatform(igdbGame.platforms) || 'PC';
+    const existing = await this.findByIgdbIdAndPlatform(igdbId, finalPlatform);
+    if (existing) {
+      throw new ConflictError(`Game already exists in library for ${platformLabel(existing.platform)}`);
     }
 
     logger.info(`Adding game to library: ${igdbGame.title}`);
@@ -294,7 +298,7 @@ export class GameService {
       title: igdbGame.title,
       slug: this.generateSlug(igdbGame.title),
       year: igdbGame.year,
-      platform: platform || this.pickPreferredPlatform(igdbGame.platforms) || 'PC',
+      platform: finalPlatform,
       store: store || null,
       monitored: shouldMonitor,
       status: gameStatus,
@@ -309,6 +313,7 @@ export class GameService {
       developer: igdbGame.developer || null,
       publisher: igdbGame.publisher || null,
       gameModes: igdbGame.gameModes ? JSON.stringify(igdbGame.gameModes) : null,
+      ...igdbEditionFields(igdbGame, true),
       similarGames: igdbGame.similarGames
         ? JSON.stringify(igdbGame.similarGames)
         : null,
@@ -353,7 +358,7 @@ export class GameService {
       // Find the best release that meets auto-grab criteria
       let bestRelease = null;
       for (const release of releases) {
-        if (await indexerService.shouldAutoGrab(release)) {
+        if (await indexerService.shouldAutoGrab(release, game)) {
           bestRelease = release;
           break;
         }
@@ -382,12 +387,36 @@ export class GameService {
    * Update game
    */
   async updateGame(id: number, updates: Partial<NewGame>): Promise<GameWithStores> {
+    if (updates.platform !== undefined || updates.igdbId !== undefined) {
+      const current = await gameRepository.findById(id);
+      if (!current) {
+        throw new NotFoundError('Game', id);
+      }
+      await this.assertNoPlatformConflict(
+        id,
+        updates.igdbId ?? current.igdbId,
+        updates.platform ?? current.platform
+      );
+    }
+
     const game = await gameRepository.update(id, updates);
     if (!game) {
       throw new NotFoundError('Game', id);
     }
     const storesInfo = await gameStoreRepository.getStoreInfoForGame(id);
     return this.enrichGameWithStores(game, storesInfo);
+  }
+
+  /**
+   * Throw ConflictError if another library entry already tracks this (igdbId, platform)
+   * (PC-family spellings count as the same platform). The row itself is excluded.
+   */
+  private async assertNoPlatformConflict(id: number, igdbId: number, platform: string): Promise<void> {
+    const rows = await gameRepository.findAllByIgdbId(igdbId);
+    const clash = rows.find(g => g.id !== id && isSamePlatform(g.platform, platform));
+    if (clash) {
+      throw new ConflictError(`Game already exists in library for ${platformLabel(clash.platform)}`);
+    }
   }
 
   /**
@@ -500,6 +529,10 @@ export class GameService {
       throw new NotFoundError('IGDB game', newIgdbId);
     }
 
+    if (newIgdbId !== game.igdbId) {
+      await this.assertNoPlatformConflict(id, newIgdbId, game.platform);
+    }
+
     logger.info(`Rematching game "${game.title}" to "${igdbGame.title}" (IGDB ID: ${newIgdbId})`);
 
     // Record the rematch event before updating
@@ -528,6 +561,7 @@ export class GameService {
       developer: igdbGame.developer || null,
       publisher: igdbGame.publisher || null,
       gameModes: igdbGame.gameModes ? JSON.stringify(igdbGame.gameModes) : null,
+      ...igdbEditionFields(igdbGame, true),
       similarGames: igdbGame.similarGames ? JSON.stringify(igdbGame.similarGames) : null,
     };
 
@@ -556,21 +590,32 @@ export class GameService {
   }
 
   /**
-   * Check if a platform string represents a PC platform
+   * Pick the preferred platform from an IGDB platform list.
+   * Gamearr is PC-focused, so prefer a Windows PC entry when present
+   * (Mac/Linux share the 'pc' key but are not the default PC platform).
    */
-  private isPcPlatform(platform: string): boolean {
-    const lower = platform.toLowerCase();
-    return lower.includes('pc') || lower.includes('windows') || lower === 'microsoft windows';
+  private pickPreferredPlatform(platforms?: string[]): string | undefined {
+    return pickPreferredPlatform(platforms);
   }
 
   /**
-   * Pick the preferred platform from an IGDB platform list.
-   * Gamearr is PC-focused, so prefer a PC entry when present.
+   * Decide which IGDB platform a library folder match should be tracked under.
+   * Priority: explicit single platform from the request; the IGDB platform that best
+   * matches the folder's library platform; PC-first preference; 'PC'.
    */
-  private pickPreferredPlatform(platforms?: string[]): string | undefined {
-    if (!platforms || platforms.length === 0) return undefined;
-    const pc = platforms.find(p => this.isPcPlatform(p));
-    return pc || platforms[0];
+  async resolveLibraryMatchPlatform(
+    igdbPlatforms: Array<string | { name: string }> | undefined,
+    opts: { libraryId?: number | null; folderPath?: string | null } = {}
+  ): Promise<string> {
+    const names = (igdbPlatforms ?? []).map(p => (typeof p === 'string' ? p : p?.name)).filter((n): n is string => !!n);
+    if (names.length === 1) return names[0];
+
+    const library = opts.libraryId
+      ? await libraryService.getLibrary(opts.libraryId)
+      : opts.folderPath
+        ? await libraryService.getLibraryForPath(opts.folderPath)
+        : undefined;
+    return pickPlatformForLibrary(library?.platform, names) || 'PC';
   }
 
   /**
@@ -585,23 +630,24 @@ export class GameService {
       return undefined;
     }
 
-    // Normalize platform for comparison
-    const normalizedPlatform = platform.toLowerCase().replace(/-/g, ' ');
-    const isSearchingForPc = normalizedPlatform === 'pc' || this.isPcPlatform(normalizedPlatform);
+    // Exact match of the URL platform slug against each stored platform's slug
+    // (so "wii" never matches "Wii U"); PC spellings share the "pc" slug.
+    const urlSlug = platform.trim().toLowerCase();
+    let matchedGame = gamesWithSlug.find(game => platformSlug(game.platform) === urlSlug);
 
-    // Find game where platform matches from the slug-matched results
-    const matchedGame = gamesWithSlug.find(game => {
-      // If searching for PC, match any PC variant
-      if (isSearchingForPc) {
-        return this.isPcPlatform(game.platform);
-      }
+    // Fallback: legacy/alias PC slugs (e.g. "windows") match Windows PC entries
+    if (!matchedGame && platformKey(urlSlug.replace(/-/g, ' ')) === 'pc') {
+      matchedGame = gamesWithSlug.find(game => platformSlug(game.platform) === 'pc');
+    }
 
-      // For other platforms, do flexible matching
-      const gamePlatform = game.platform.toLowerCase();
-      return gamePlatform === normalizedPlatform ||
-        gamePlatform.includes(normalizedPlatform) ||
-        normalizedPlatform.includes(gamePlatform);
-    });
+    // Legacy main-era links: /game/pc/<slug> resolved any platform containing "pc" or "windows"
+    // (PC Engine, PC-FX, Windows Phone, ...). Last resort so old links keep working.
+    if (!matchedGame && urlSlug === 'pc') {
+      matchedGame = gamesWithSlug.find(game => {
+        const lower = game.platform.toLowerCase();
+        return lower.includes('pc') || lower.includes('windows');
+      });
+    }
 
     if (!matchedGame) {
       return undefined;
@@ -634,19 +680,51 @@ export class GameService {
   }
 
   /**
-   * Find game by IGDB ID
+   * Find the library entry for an IGDB ID on a specific platform
+   * (PC-family spellings are treated as the same platform)
    */
-  async findByIgdbId(igdbId: number): Promise<Game | undefined> {
-    return gameRepository.findByIgdbId(igdbId);
+  async findByIgdbIdAndPlatform(igdbId: number, platform: string): Promise<Game | undefined> {
+    const rows = await gameRepository.findAllByIgdbId(igdbId);
+    return rows.find(g => isSamePlatform(g.platform, platform));
   }
 
   /**
-   * Get all IGDB IDs in the library
-   * Returns a Set for efficient lookups
+   * Attach library state to IGDB search results:
+   * existingGameId (first matching entry) and libraryPlatforms (all owned platforms)
    */
-  async getAllIgdbIds(): Promise<Set<number>> {
-    const games = await gameRepository.findAll();
-    return new Set(games.map(g => g.igdbId));
+  async withLibraryState(results: GameSearchResult[]): Promise<Array<GameSearchResult & { existingGameId: number | null; libraryPlatforms: string[]; libraryEntries: Array<{ id: number; platform: string }> }>> {
+    const rows = await gameRepository.findByIgdbIds(results.map(r => r.igdbId));
+    return results.map(result => {
+      const matches = rows.filter(g => g.igdbId === result.igdbId);
+      return {
+        ...result,
+        existingGameId: matches[0]?.id ?? null,
+        libraryPlatforms: matches.map(g => g.platform),
+        libraryEntries: matches.map(g => ({ id: g.id, platform: g.platform })),
+      };
+    });
+  }
+
+  /**
+   * Get the raw database game row by ID (not enriched)
+   */
+  async getRawGameById(id: number): Promise<Game | undefined> {
+    return gameRepository.findById(id);
+  }
+
+  /**
+   * Map of IGDB ID -> raw stored platform names present in the library.
+   * With no argument, covers every game.
+   */
+  async getLibraryPlatformsByIgdbId(igdbIds?: number[]): Promise<Map<number, string[]>> {
+    const games = igdbIds ? await gameRepository.findByIgdbIds(igdbIds) : await gameRepository.findAll();
+    const map = new Map<number, string[]>();
+    for (const g of games) {
+      const list = map.get(g.igdbId);
+      if (list) list.push(g.platform);
+      else map.set(g.igdbId, [g.platform]);
+    }
+    return map;
   }
 
   /**
@@ -667,7 +745,30 @@ export class GameService {
     if (!gameData.slug && gameData.title) {
       gameData.slug = this.generateSlug(gameData.title);
     }
+    // PC spellings ('PC' vs 'PC (Microsoft Windows)') are the same platform
+    await this.assertNoPlatformConflict(0, gameData.igdbId, gameData.platform ?? 'PC');
     return gameRepository.create(gameData);
+  }
+
+  /**
+   * Like createGame, but returns null instead of throwing when the game is already
+   * tracked for that platform (used by bulk imports to skip rather than abort).
+   */
+  async createGameIfAbsent(gameData: NewGame): Promise<Game | null> {
+    try {
+      return await this.createGame(gameData);
+    } catch (error) {
+      if (error instanceof ConflictError) return null;
+      throw error;
+    }
+  }
+
+  /**
+   * All PC-family library entries (console copies of the same title are distinct)
+   */
+  async getPcGames(): Promise<GameWithStores[]> {
+    const games = (await gameRepository.findAll()).filter(g => platformKey(g.platform) === 'pc');
+    return this.enrichGames(games);
   }
 
   /**

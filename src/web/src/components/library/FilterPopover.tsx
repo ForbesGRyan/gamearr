@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Table } from '@tanstack/react-table';
-import type { GameRow } from './libraryColumns';
+import { platformKeyLabel, type GameRow } from './libraryColumns';
 import type { LibraryInfo } from './types';
 
 interface FilterPopoverProps {
@@ -11,6 +11,7 @@ interface FilterPopoverProps {
   allGenres: string[];
   allGameModes: string[];
   allStores: string[];
+  allPlatforms: string[];
   libraries: LibraryInfo[];
 }
 
@@ -80,6 +81,7 @@ function ChipPicker({
   onCycle,
   emptyHint,
   activeColor,
+  getLabel,
 }: {
   label: string;
   options: string[];
@@ -87,6 +89,7 @@ function ChipPicker({
   onCycle: (value: string) => void;
   emptyHint?: string;
   activeColor: string;
+  getLabel?: (v: string) => string;
 }) {
   if (options.length === 0) return null;
   const includeCount = values.filter((v) => !v.startsWith('!')).length;
@@ -122,7 +125,7 @@ function ChipPicker({
               className={`${baseCls} ${stateCls}`}
             >
               {state === 'exclude' && <span aria-hidden="true">−</span>}
-              {opt}
+              {getLabel ? getLabel(opt) : opt}
             </button>
           );
         })}
@@ -142,6 +145,7 @@ export function FilterPopover({
   allGenres,
   allGameModes,
   allStores,
+  allPlatforms,
   libraries,
 }: FilterPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -185,6 +189,7 @@ export function FilterPopover({
     libraryRaw === undefined || libraryRaw === null ? 'all' : (libraryRaw as number);
   const genres = (table.getColumn('genres')?.getFilterValue() as string[] | undefined) ?? [];
   const modes = (table.getColumn('gameModes')?.getFilterValue() as string[] | undefined) ?? [];
+  const platforms = (table.getColumn('platform')?.getFilterValue() as string[] | undefined) ?? [];
   const stores = (table.getColumn('stores')?.getFilterValue() as string[] | undefined) ?? [];
 
   const setColFilter = (id: string, value: unknown) => {
@@ -212,7 +217,7 @@ export function FilterPopover({
     table.resetColumnFilters();
   };
 
-  const hasAny = !!status || !!monitored || libraryId !== 'all' || genres.length || modes.length || stores.length;
+  const hasAny = !!status || !!monitored || libraryId !== 'all' || genres.length || modes.length || stores.length || platforms.length;
 
   return (
     <div
@@ -260,6 +265,15 @@ export function FilterPopover({
       <p className="text-xs text-gray-500 -mt-1">
         Click a chip to include, click again to exclude, click a third time to clear.
       </p>
+
+      <ChipPicker
+        label="Platforms"
+        options={allPlatforms}
+        values={platforms}
+        onCycle={(v) => cycleArr('platform', platforms, v)}
+        activeColor="bg-teal-600"
+        getLabel={(k) => platformKeyLabel(table.getCoreRowModel().rows.map((r) => r.original), k)}
+      />
 
       <ChipPicker
         label="Stores"

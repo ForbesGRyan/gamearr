@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { unwrap } from '../../queries/unwrap';
 import { SUCCESS_MESSAGE_TIMEOUT_MS } from '../../utils/constants';
 import { pickPreferredPlatform } from '../../utils/platform';
+import { detectReleasePlatform, libraryPlatformMatchRank, platformFamily, platformKey } from '../../../../shared/platform';
 import {
   usePopularityTypes,
   usePopularGames,
@@ -43,8 +44,8 @@ export function useDiscoverState() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<Record<number, string>>({});
 
   // Optimistic in-library overlay (tracks igdbIds added in this session)
-  const [inLibraryOverrides, setInLibraryOverrides] = useState<Set<number>>(
-    () => new Set()
+  const [inLibraryOverrides, setInLibraryOverrides] = useState<Map<number, Set<string>>>(
+    () => new Map()
   );
 
   // Filters
@@ -105,9 +106,22 @@ export function useDiscoverState() {
   // Apply optimistic "in library" overrides without mutating cache
   const popularGames = useMemo<PopularGame[]>(() => {
     if (inLibraryOverrides.size === 0) return popularGamesData;
-    return popularGamesData.map(pg =>
-      inLibraryOverrides.has(pg.game.igdbId) ? { ...pg, inLibrary: true } : pg
-    );
+    return popularGamesData.map(pg => {
+      const added = inLibraryOverrides.get(pg.game.igdbId);
+      return added
+        ? {
+            ...pg,
+            inLibrary: true,
+            // Merge as a set (by platformKey) so refetched data doesn't duplicate platforms
+            libraryPlatforms: [
+              ...(pg.libraryPlatforms ?? []),
+              ...[...added].filter(
+                (p) => !(pg.libraryPlatforms ?? []).some((e) => platformKey(e) === platformKey(p))
+              ),
+            ],
+          }
+        : pg;
+    });
   }, [popularGamesData, inLibraryOverrides]);
 
   const trimmedTorrentSearch = torrentSearch.trim();
@@ -257,16 +271,23 @@ export function useDiscoverState() {
   const handleAddToLibrary = useCallback(async (game: GameSearchResult) => {
     setAddingGame(game.igdbId);
     try {
+      // Skip platforms already in the library so the default pick is always addable
+      const owned = new Set(
+        (popularGames.find(pg => pg.game.igdbId === game.igdbId)?.libraryPlatforms ?? []).map(platformKey)
+      );
+      const addable = (game.platforms ?? []).filter(p => !owned.has(platformKey(p)));
+      const chosen = selectedPlatforms[game.igdbId];
       const platform =
-        selectedPlatforms[game.igdbId] || pickPreferredPlatform(game.platforms);
+        (chosen && !owned.has(platformKey(chosen)) ? chosen : undefined) ||
+        pickPreferredPlatform(addable.length > 0 ? addable : game.platforms);
       await addGameMutation.mutateAsync({
         igdbId: game.igdbId,
         monitored: true,
         platform,
       });
       setInLibraryOverrides(prev => {
-        const next = new Set(prev);
-        next.add(game.igdbId);
+        const next = new Map(prev);
+        next.set(game.igdbId, new Set([...(prev.get(game.igdbId) ?? []), platform ?? 'PC']));
         return next;
       });
       invalidatePopularGames();
@@ -278,7 +299,7 @@ export function useDiscoverState() {
     } finally {
       setAddingGame(null);
     }
-  }, [addGameMutation, invalidatePopularGames, selectedPlatforms]);
+  }, [addGameMutation, invalidatePopularGames, selectedPlatforms, popularGames]);
 
   const getPopularityTypeName = useCallback((id: number): string => {
     const type = popularityTypes.find(t => t.id === id);
@@ -374,10 +395,27 @@ export function useDiscoverState() {
 
     setIsAddingToLibrary(true);
     try {
+      // Pick the IGDB platform the torrent is for (same platform, then key, then family).
+      // With no detection, resolve what the server would choose (Windows PC entry first)
+      // so the add and the conflict lookup below agree on one explicit platform.
+      const platforms = selectedGame.platforms ?? [];
+      let platform: string | undefined;
+      const detected = detectReleasePlatform(selectedTorrent.title);
+      if (detected) {
+        const family = platformFamily(detected);
+        platform =
+          platforms.find(p => libraryPlatformMatchRank(detected, p) >= 2) ??
+          platforms.find(p => platformKey(p) === platformKey(detected)) ??
+          (family !== 'other' ? platforms.find(p => platformFamily(p) === family) : undefined);
+      } else {
+        platform = platforms.find(p => libraryPlatformMatchRank('PC', p) >= 2) ?? platforms[0];
+      }
+
       let gameId: number | null = null;
       try {
         const added = await addGameMutation.mutateAsync({
           igdbId: selectedGame.igdbId,
+          platform,
           monitored: true,
         });
         gameId = added.id;
@@ -394,7 +432,9 @@ export function useDiscoverState() {
           queryKey: queryKeys.games.list(),
           queryFn: async () => unwrap(await api.getGames()),
         });
-        const existingGame = games.find(g => g.igdbId === selectedGame.igdbId);
+        const targetKey = platformKey(platform ?? 'PC');
+        const sameGame = games.filter(g => g.igdbId === selectedGame.igdbId);
+        const existingGame = sameGame.find(g => platformKey(g.platform) === targetKey);
         if (!existingGame) {
           setError('Failed to find game');
           return;

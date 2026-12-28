@@ -1,12 +1,15 @@
 import { prowlarrClient } from '../integrations/prowlarr/ProwlarrClient';
 import { settingsService } from './SettingsService';
+import { gameRepository } from '../repositories/GameRepository';
 import { semanticSearchService } from './SemanticSearchService';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import type { Game } from '../db/schema';
 import { logger } from '../utils/logger';
 import { NotConfiguredError } from '../utils/errors';
-import { cleanSearchQuery } from '../utils/searchQuery';
+import { cleanSearchQuery, stripEditionSuffix } from '../utils/searchQuery';
+import { isAcceptableTitle, isOtherGame, matchGame, normalizeTitleForMatch, searchTitleForGame } from '../utils/titleMatch';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
+import { platformScoreAdjustment, passesPlatformAutoGrabGate } from '../utils/releasePlatform';
 
 export interface ScoredRelease extends ReleaseSearchResult {
   score: number;
@@ -29,8 +32,8 @@ export class IndexerService {
     // Build search query
     const searchQuery = this.buildSearchQuery(game);
 
-    // Get configured categories
-    const categories = await settingsService.getProwlarrCategories();
+    // Get categories for the game's platform (PC uses the global selection)
+    const categories = await settingsService.getProwlarrCategoriesForPlatform(game.platform);
 
     // Get update/patch handling settings
     const updatePatchHandling = await settingsService.getUpdatePatchHandling();
@@ -74,19 +77,44 @@ export class IndexerService {
   /**
    * Manual search with custom query
    */
-  async manualSearch(query: string): Promise<ReleaseSearchResult[]> {
+  async manualSearch(query: string, platform?: string): Promise<ReleaseSearchResult[]> {
     if (!prowlarrClient.isConfigured()) {
       throw new NotConfiguredError('Prowlarr');
     }
 
     logger.info(`Manual search: ${query}`);
 
+    // Platform-specific categories when given, otherwise the global selection
+    const categories = platform
+      ? await settingsService.getProwlarrCategoriesForPlatform(platform)
+      : await settingsService.getProwlarrCategories();
+
+    return this.searchByCategories(query, categories);
+  }
+
+  /**
+   * Text search across the categories of every monitored game's platform,
+   * the same category set the "Top Torrents" view browses.
+   */
+  async searchMonitoredPlatforms(query: string): Promise<ReleaseSearchResult[]> {
+    if (!prowlarrClient.isConfigured()) {
+      throw new NotConfiguredError('Prowlarr');
+    }
+
+    logger.info(`Search across monitored platforms: ${query}`);
+    return this.searchByCategories(query, await this.getMonitoredPlatformCategories());
+  }
+
+  private async getMonitoredPlatformCategories(): Promise<number[]> {
+    const monitored = await gameRepository.findMonitored();
+    const platforms = [...new Set(monitored.map((g) => g.platform))];
+    return settingsService.getProwlarrCategoriesForPlatforms(platforms);
+  }
+
+  private async searchByCategories(query: string, categories: number[]): Promise<ReleaseSearchResult[]> {
     // Normalize query for better torrent matching
     const normalizedQuery = this.normalizeSearchQuery(query);
     logger.info(`Normalized search query: ${normalizedQuery}`);
-
-    // Get configured categories
-    const categories = await settingsService.getProwlarrCategories();
 
     // Search with configured category filters
     return prowlarrClient.searchReleases({
@@ -113,7 +141,7 @@ export class IndexerService {
       throw new NotConfiguredError('Prowlarr');
     }
 
-    const categories = await settingsService.getProwlarrCategories();
+    const categories = await this.getMonitoredPlatformCategories();
     const cutoff = new Date(Date.now() - maxAgeDays * 24 * 60 * 60 * 1000);
 
     const seen = new Set<string>();
@@ -210,90 +238,10 @@ export class IndexerService {
    * Build search query from game info
    */
   private buildSearchQuery(game: Game): string {
-    // Use only the game title for broader search results
-    return this.normalizeSearchQuery(game.title);
-  }
-
-  /**
-   * Platform indicators for release title detection
-   */
-  private static readonly PLATFORM_INDICATORS: { [key: string]: RegExp[] } = {
-    // PC platforms
-    'PC': [/\bPC\b/i, /\bWindows\b/i, /\bWin\b/i, /\bGOG\b/i, /\bSteam\b/i],
-    'PC (Windows)': [/\bPC\b/i, /\bWindows\b/i, /\bWin\b/i, /\bGOG\b/i, /\bSteam\b/i],
-    'Mac': [/\bMac\b/i, /\bmacOS\b/i, /\bOSX\b/i],
-    'Linux': [/\bLinux\b/i],
-    // PlayStation
-    'PlayStation 4': [/\bPS4\b/i, /\bPlayStation\s*4\b/i],
-    'PlayStation 5': [/\bPS5\b/i, /\bPlayStation\s*5\b/i],
-    'PlayStation VR': [/\bPSVR\b/i, /\bPS\s*VR\b/i],
-    'PlayStation VR2': [/\bPSVR2?\b/i, /\bPS\s*VR\s*2\b/i],
-    // Xbox
-    'Xbox One': [/\bXbox\s*One\b/i, /\bXB1\b/i, /\bXBOX1\b/i],
-    'Xbox Series X|S': [/\bXbox\s*Series\b/i, /\bXSX\b/i, /\bXSS\b/i],
-    // Nintendo
-    'Nintendo Switch': [/\bSwitch\b/i, /\bNSW\b/i, /\bNintendo\s*Switch\b/i],
-  };
-
-  /**
-   * Detect platform from release title
-   * Returns the detected platform or null if none found
-   */
-  private detectReleasePlatform(releaseTitle: string): string | null {
-    for (const [platform, patterns] of Object.entries(IndexerService.PLATFORM_INDICATORS)) {
-      for (const pattern of patterns) {
-        if (pattern.test(releaseTitle)) {
-          return platform;
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Check if two platforms are compatible (same platform family)
-   */
-  private isPlatformMatch(gamePlatform: string, releasePlatform: string): boolean {
-    // Normalize platforms for comparison
-    const normalize = (p: string) => p.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-    const normalizedGame = normalize(gamePlatform);
-    const normalizedRelease = normalize(releasePlatform);
-
-    // Direct match
-    if (normalizedGame === normalizedRelease) {
-      return true;
-    }
-
-    // PC family (PC, Windows, Mac, Linux are often bundled)
-    const pcPlatforms = ['pc', 'pcwindows', 'windows', 'mac', 'linux'];
-    if (pcPlatforms.some(p => normalizedGame.includes(p)) &&
-        pcPlatforms.some(p => normalizedRelease.includes(p))) {
-      return true;
-    }
-
-    // PlayStation family
-    const psPlatforms = ['playstation', 'ps4', 'ps5', 'psvr'];
-    if (psPlatforms.some(p => normalizedGame.includes(p)) &&
-        psPlatforms.some(p => normalizedRelease.includes(p))) {
-      return true;
-    }
-
-    // Xbox family
-    const xboxPlatforms = ['xbox', 'xb1', 'xsx', 'xss'];
-    if (xboxPlatforms.some(p => normalizedGame.includes(p)) &&
-        xboxPlatforms.some(p => normalizedRelease.includes(p))) {
-      return true;
-    }
-
-    // Nintendo family
-    const nintendoPlatforms = ['switch', 'nsw', 'nintendo'];
-    if (nintendoPlatforms.some(p => normalizedGame.includes(p)) &&
-        nintendoPlatforms.some(p => normalizedRelease.includes(p))) {
-      return true;
-    }
-
-    return false;
+    // Use only the game title for broader search results. Indexers match literally,
+    // so a store-edition suffix ("Digital Deluxe Edition") would return nothing.
+    // A separate product's qualifier ("Legendary Edition") is kept: see searchTitleForGame
+    return this.normalizeSearchQuery(searchTitleForGame(game));
   }
 
   /**
@@ -308,8 +256,7 @@ export class IndexerService {
     let score = 100; // Base score
     let matchConfidence: 'high' | 'medium' | 'low' = 'medium';
 
-    const releaseTitleLower = release.title.toLowerCase();
-    const gameTitleLower = game.title.toLowerCase();
+    const releaseTitleNorm = normalizeTitleForMatch(release.title);
 
     // Detect release type (full, update, patch, dlc)
     const releaseType = detectReleaseType(release.title);
@@ -321,40 +268,39 @@ export class IndexerService {
     }
 
     // Platform matching - heavily penalize wrong platform releases
-    const detectedPlatform = this.detectReleasePlatform(release.title);
-    if (detectedPlatform && game.platform) {
-      if (!this.isPlatformMatch(game.platform, detectedPlatform)) {
-        // Wrong platform - heavy penalty to filter it out
-        score -= 200;
-        matchConfidence = 'low';
-        logger.debug(`Platform mismatch for "${release.title}": detected ${detectedPlatform}, game is ${game.platform}`);
-      } else {
-        // Correct platform - small bonus
-        score += 10;
-      }
+    const platformAdj = platformScoreAdjustment(release.title, game.platform);
+    score += platformAdj.delta;
+    if (platformAdj.mismatch) {
+      matchConfidence = 'low';
+      logger.debug(`Platform mismatch for "${release.title}": game is ${game.platform}`);
     }
 
-    // Title matching
-    if (releaseTitleLower.includes(gameTitleLower)) {
+    // Title matching (shared with RssSync). A release with only the title minus its
+    // edition suffix ranks below one with the full title: releases rarely carry the
+    // suffix, but for "Skyrim Special Edition" the shorter title is the original game.
+    const titleMatch = matchGame(release.title, game);
+    if (titleMatch.kind === 'full') {
       score += 50;
       matchConfidence = 'high';
+    } else if (isOtherGame(titleMatch)) {
+      // Sequel, spin-off, or the original of a wanted remaster
+      score -= 50;
+      matchConfidence = 'low';
+    } else if (titleMatch.kind === 'base') {
+      score += 30;
+    } else if (titleMatch.kind === 'extra') {
+      // Title plus other words: may be the game with an expansion, or an expansion alone
+      score += 25;
+    } else if (titleMatch.kind === 'partial' && titleMatch.ratio >= 0.75) {
+      score += 25;
     } else {
-      // Check for partial matches
-      const gameWords = gameTitleLower.split(/\s+/);
-      const matchedWords = gameWords.filter((word) =>
-        word.length > 3 && releaseTitleLower.includes(word)
-      );
-
-      if (matchedWords.length / gameWords.length > 0.5) {
-        score += 25;
-      } else {
-        score -= 50;
-        matchConfidence = 'low';
-      }
+      // Another game in the series, or too little of the title
+      score -= 50;
+      matchConfidence = 'low';
     }
 
     // Year matching
-    if (game.year && releaseTitleLower.includes(game.year.toString())) {
+    if (game.year && releaseTitleNorm.includes(game.year.toString())) {
       score += 20;
     }
 
@@ -416,13 +362,17 @@ export class IndexerService {
     try {
       const enhanced = await Promise.all(
         releases.map(async (release) => {
+          // A different game embeds close to the wanted one ("Hitman 3" vs "Hitman", the
+          // original of a remake), so similarity only adds to an acceptable title match
+          if (!isAcceptableTitle(matchGame(release.title, game))) return release;
+
           // Clean the release title to extract the game name part
           const cleanedTitle = cleanSearchQuery(release.title);
 
           // Get semantic similarity score (0-1)
           const similarity = await semanticSearchService.scoreReleaseSimilarity(
             cleanedTitle,
-            game.title
+            stripEditionSuffix(game.title)
           );
 
           // Add bonus points based on similarity (max 40 points for perfect match)
@@ -456,11 +406,28 @@ export class IndexerService {
    * Check if a release should be auto-grabbed
    * Uses configurable thresholds from settings
    */
-  async shouldAutoGrab(release: ScoredRelease): Promise<boolean> {
+  async shouldAutoGrab(release: ScoredRelease, game: Game): Promise<boolean> {
     const minScore = await settingsService.getAutoGrabMinScore();
     const minSeeders = await settingsService.getAutoGrabMinSeeders();
 
-    return release.score >= minScore && release.seeders >= minSeeders;
+    if (release.score < minScore || release.seeders < minSeeders) return false;
+
+    // Never auto-grab another game or a doubtful title: the search query drops edition
+    // suffixes, so "Hitman" results include "Hitman 3". Judged on the title, not on
+    // matchConfidence, which a low score alone can lower (the min score decides that).
+    if (!isAcceptableTitle(matchGame(release.title, game))) {
+      logger.debug(`Auto-grab rejected "${release.title}" for ${game.title}: not a confident title match`);
+      return false;
+    }
+
+    // Strict platform gate: console games never auto-grab PC (or wrong-platform) releases
+    const gameCats = await settingsService.getProwlarrCategoriesForPlatform(game.platform);
+    const gate = passesPlatformAutoGrabGate(release, game.platform, gameCats);
+    if (!gate.ok) {
+      logger.debug(`Auto-grab gate rejected "${release.title}" for ${game.title} (${game.platform}): ${gate.reason}`);
+      return false;
+    }
+    return true;
   }
 
   /**

@@ -2,6 +2,7 @@ import { libraryRepository } from '../repositories/LibraryRepository';
 import { settingsService } from './SettingsService';
 import { type Library, type NewLibrary } from '../db/schema';
 import { logger } from '../utils/logger';
+import { pickLibraryForPlatform } from '../../shared/platform';
 import * as fsPromises from 'fs/promises';
 import * as path from 'path';
 
@@ -46,13 +47,6 @@ export class LibraryService {
   async getLibraryByPath(libraryPath: string): Promise<Library | undefined> {
     const normalizedPath = this.normalizePath(libraryPath);
     return libraryRepository.findByPath(normalizedPath);
-  }
-
-  /**
-   * Get libraries by platform
-   */
-  async getLibrariesByPlatform(platform: string): Promise<Library[]> {
-    return libraryRepository.findByPlatform(platform);
   }
 
   /**
@@ -315,19 +309,12 @@ export class LibraryService {
    * Get library for a game based on platform matching or default
    */
   async getLibraryForGame(platform?: string): Promise<Library | undefined> {
-    // First try to match by platform
-    if (platform) {
-      const platformLibraries = await libraryRepository.findByPlatform(platform);
-      const downloadEnabled = platformLibraries.filter(l => l.downloadEnabled);
-      if (downloadEnabled.length > 0) {
-        // Return highest priority platform-matched library
-        downloadEnabled.sort((a, b) => b.priority - a.priority);
-        return downloadEnabled[0];
-      }
+    const libraries = await libraryRepository.findAll();
+    const library = pickLibraryForPlatform(libraries, platform);
+    if (!library && libraries.some(l => l.downloadEnabled)) {
+      logger.warn(`No library matches platform "${platform}"; leaving game unassigned`);
     }
-
-    // Fall back to default download library
-    return this.getDefaultDownloadLibrary();
+    return library;
   }
 
   /**

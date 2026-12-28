@@ -39,6 +39,7 @@ export const queryKeys = {
     byKey: (key: string) => [...queryKeys.settings.all, 'key', key] as const,
     categories: () => [...queryKeys.settings.all, 'categories'] as const,
     categoriesSelected: () => [...queryKeys.settings.all, 'categories', 'selected'] as const,
+    platformCategories: () => [...queryKeys.settings.all, 'categories', 'platforms'] as const,
     qbittorrentCategories: () =>
       [...queryKeys.settings.all, 'qbittorrent', 'categories'] as const,
     qbittorrentCategory: () =>
@@ -74,7 +75,8 @@ export const queryKeys = {
   search: {
     all: ['search'] as const,
     games: (query: string) => [...queryKeys.search.all, 'games', query] as const,
-    releases: (query: string) => [...queryKeys.search.all, 'releases', query] as const,
+    releases: (query: string, platform?: string) =>
+      [...queryKeys.search.all, 'releases', query, platform ?? null] as const,
     releasesForGame: (gameId: number) =>
       [...queryKeys.search.all, 'releases', 'game', gameId] as const,
   },

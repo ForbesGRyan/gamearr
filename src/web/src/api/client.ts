@@ -223,6 +223,8 @@ export interface SearchResult {
   publisher?: string;
   gameModes?: string[];
   existingGameId?: number | null;
+  libraryPlatforms?: string[];
+  libraryEntries?: Array<{ id: number; platform: string }>;
 }
 
 interface SystemStatus {
@@ -418,6 +420,7 @@ interface PopularGame {
   popularityType: number;
   rank: number;
   inLibrary: boolean;
+  libraryPlatforms: string[];
 }
 
 export interface SteamGame {
@@ -794,8 +797,9 @@ class ApiClient {
     return this.request<Release[]>(`/search/releases/${gameId}`);
   }
 
-  async manualSearchReleases(query: string): Promise<ApiResponse<Release[]>> {
-    return this.request<Release[]>(`/search/releases?q=${encodeURIComponent(query)}`);
+  async manualSearchReleases(query: string, platform?: string): Promise<ApiResponse<Release[]>> {
+    const platformParam = platform ? `&platform=${encodeURIComponent(platform)}` : '';
+    return this.request<Release[]>(`/search/releases?q=${encodeURIComponent(query)}${platformParam}`);
   }
 
   // Downloads
@@ -892,6 +896,17 @@ class ApiClient {
     return this.request<void>('/settings/categories', {
       method: 'PUT',
       body: JSON.stringify({ categories }),
+    });
+  }
+
+  async getPlatformCategories(): Promise<ApiResponse<{ defaults: Record<string, number[]>; overrides: Record<string, number[]> }>> {
+    return this.request<{ defaults: Record<string, number[]>; overrides: Record<string, number[]> }>('/settings/categories/platforms');
+  }
+
+  async updatePlatformCategories(overrides: Record<string, number[]>): Promise<ApiResponse<Record<string, number[]>>> {
+    return this.request<Record<string, number[]>>('/settings/categories/platforms', {
+      method: 'PUT',
+      body: JSON.stringify({ overrides }),
     });
   }
 

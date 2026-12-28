@@ -84,6 +84,25 @@ export function useUpdateCategories() {
   });
 }
 
+export function usePlatformCategories() {
+  return useQuery({
+    queryKey: queryKeys.settings.platformCategories(),
+    queryFn: async () => unwrap(await api.getPlatformCategories()),
+  });
+}
+
+export function useUpdatePlatformCategories() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (overrides: Record<string, number[]>) =>
+      unwrap(await api.updatePlatformCategories(overrides)),
+    // Return the promise so mutateAsync resolves only after the refetch (no stale flash).
+    onSuccess: () => {
+      return qc.invalidateQueries({ queryKey: queryKeys.settings.platformCategories() });
+    },
+  });
+}
+
 // qBittorrent categories
 export function useQBittorrentCategories() {
   return useQuery({

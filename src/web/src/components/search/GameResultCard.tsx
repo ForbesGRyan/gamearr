@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { SearchResult } from '../../api/client';
 import { GamepadIcon } from '../Icons';
 import { useLibraries } from '../../queries/libraries';
+import { platformKey, platformLabel } from '../../../../shared/platform';
 
 interface GameResultCardProps {
   game: SearchResult;
@@ -23,7 +24,12 @@ function GameResultCard({
   onAddGame,
 }: GameResultCardProps) {
   const isAdding = addingGameId === game.igdbId;
-  const displayPlatform = selectedPlatform || game.platforms?.[0];
+  const ownedKeys = new Set((game.libraryPlatforms ?? []).map(platformKey));
+  const addablePlatforms = (game.platforms ?? []).filter((p) => !ownedKeys.has(platformKey(p)));
+  const selectedIsAddable = !!selectedPlatform && !ownedKeys.has(platformKey(selectedPlatform));
+  const displayPlatform = selectedIsAddable ? selectedPlatform : addablePlatforms[0];
+  // Hide add buttons when every listed platform is already in the library
+  const canAdd = (game.platforms ?? []).length === 0 || addablePlatforms.length > 0;
 
   const { data: librariesData } = useLibraries();
   const libraries = useMemo(
@@ -53,14 +59,19 @@ function GameResultCard({
         <h3 className="font-semibold text-lg text-white">
           {game.title}
           {game.year && <span className="text-gray-400 ml-2">({game.year})</span>}
+          {game.libraryPlatforms && game.libraryPlatforms.length > 0 && (
+            <span className="ml-2 align-middle bg-green-600 text-white text-xs font-bold px-2 py-1 rounded">
+              In Library ({Array.from(new Set(game.libraryPlatforms.map(platformLabel))).join(', ')})
+            </span>
+          )}
         </h3>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1">
-          {game.platforms && game.platforms.length > 0 && (
+          {addablePlatforms.length > 0 && (
             <div className="flex items-center gap-2">
-              {game.platforms.length === 1 ? (
+              {addablePlatforms.length === 1 ? (
                 <>
                   <span className="text-sm text-gray-400">Platform:</span>
-                  <span className="text-sm text-gray-300">{game.platforms[0]}</span>
+                  <span className="text-sm text-gray-300">{addablePlatforms[0]}</span>
                 </>
               ) : (
                 <>
@@ -71,7 +82,7 @@ function GameResultCard({
                     onChange={(e) => onPlatformChange(game.igdbId, e.target.value)}
                     className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm text-white focus:outline-none focus:border-blue-500"
                   >
-                    {game.platforms.map((platform) => (
+                    {addablePlatforms.map((platform) => (
                       <option key={platform} value={platform}>
                         {platform}
                       </option>
@@ -117,6 +128,7 @@ function GameResultCard({
       </div>
 
       {/* Actions */}
+      {canAdd && (
       <div className="flex-shrink-0 flex flex-col gap-2">
         <button
           onClick={() => onAddGame(game, false)}
@@ -135,6 +147,7 @@ function GameResultCard({
           {isAdding ? 'Adding...' : 'Add & Find Releases'}
         </button>
       </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Release, SearchResult } from '../api/client';
+import { platformKey } from '../../../shared/platform';
 
 const route = getRouteApi('/_auth/search');
 import {
@@ -53,6 +54,7 @@ function Search() {
   const [selectedLibraries, setSelectedLibraries] = useState<Record<number, number | null>>({});
 
   // Releases search state
+  const [releasePlatform, setReleasePlatform] = useState<string>('PC');
   const [sortField, setSortField] = useState<SortField>('seeders');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [isGameModalOpen, setIsGameModalOpen] = useState(false);
@@ -63,6 +65,7 @@ function Search() {
   });
   const releasesSearchQuery = useManualSearchReleases(submittedQuery, {
     enabled: searchMode === 'releases' && submittedQuery.trim().length > 0,
+    platform: releasePlatform,
   });
 
   const addGameMutation = useAddGame();
@@ -114,7 +117,13 @@ function Search() {
   const handleAddGame = async (game: SearchResult, shouldSearchReleases: boolean = false) => {
     setAddingGameId(game.igdbId);
     setErrorOverride(null);
-    const platform = selectedPlatforms[game.igdbId] || game.platforms?.[0];
+    // Default to the first platform not already in the library
+    const owned = new Set((game.libraryPlatforms ?? []).map(platformKey));
+    const chosen = selectedPlatforms[game.igdbId];
+    const platform =
+      (chosen && !owned.has(platformKey(chosen)) ? chosen : undefined) ||
+      game.platforms?.find((p) => !owned.has(platformKey(p))) ||
+      game.platforms?.[0];
     const perCardLibrary = selectedLibraries[game.igdbId];
     const libraryId =
       perCardLibrary !== undefined ? perCardLibrary : selectedLibraryId;
@@ -212,6 +221,8 @@ function Search() {
         onStoresChange={setSelectedStores}
         selectedLibraryId={selectedLibraryId}
         onLibraryChange={setSelectedLibraryId}
+        releasePlatform={releasePlatform}
+        onReleasePlatformChange={setReleasePlatform}
       />
 
       {error && <ErrorMessage message={error} />}

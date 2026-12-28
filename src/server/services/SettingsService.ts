@@ -1,5 +1,6 @@
 import { settingsRepository } from '../repositories/SettingsRepository';
 import { DEFAULT_CATEGORIES } from '../../shared/categories';
+import { resolvePlatformCategories } from '../utils/platformCategories';
 import { logger } from '../utils/logger';
 
 // Type for setting values after parsing
@@ -17,6 +18,7 @@ const CACHE_TTL_MS = 60 * 1000;
 // Settings keys
 const SETTINGS_KEYS = {
   PROWLARR_CATEGORIES: 'prowlarr_categories',
+  PROWLARR_PLATFORM_CATEGORIES: 'prowlarr_platform_categories',
   PROWLARR_URL: 'prowlarr_url',
   PROWLARR_API_KEY: 'prowlarr_api_key',
   QBITTORRENT_HOST: 'qbittorrent_host',
@@ -138,6 +140,56 @@ export class SettingsService {
     logger.info(`Setting Prowlarr categories: ${categories.join(', ')}`);
     await settingsRepository.setJSON(SETTINGS_KEYS.PROWLARR_CATEGORIES, categories);
     this.invalidateCache(SETTINGS_KEYS.PROWLARR_CATEGORIES);
+  }
+
+  /**
+   * Get per-platform Prowlarr category overrides (empty when unset or invalid)
+   */
+  async getPlatformCategoryOverrides(): Promise<Record<string, number[]>> {
+    const map = await this.getCachedJSON<Record<string, number[]>>(
+      SETTINGS_KEYS.PROWLARR_PLATFORM_CATEGORIES
+    );
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+    // Drop hand-edited entries whose value isn't an array of integers
+    const clean: Record<string, number[]> = {};
+    for (const [name, ids] of Object.entries(map)) {
+      if (Array.isArray(ids) && ids.every((id) => Number.isInteger(id))) clean[name] = ids;
+    }
+    return clean;
+  }
+
+  /**
+   * Set per-platform Prowlarr category overrides
+   */
+  async setPlatformCategoryOverrides(map: Record<string, number[]>): Promise<void> {
+    logger.info(`Setting Prowlarr platform category overrides: ${Object.keys(map).join(', ')}`);
+    await settingsRepository.setJSON(SETTINGS_KEYS.PROWLARR_PLATFORM_CATEGORIES, map);
+    this.invalidateCache(SETTINGS_KEYS.PROWLARR_PLATFORM_CATEGORIES);
+  }
+
+  /**
+   * Resolve Prowlarr categories for a platform (PC uses the global selection)
+   */
+  async getProwlarrCategoriesForPlatform(platform: string): Promise<number[]> {
+    const [overrides, pcGlobal] = await Promise.all([
+      this.getPlatformCategoryOverrides(),
+      this.getProwlarrCategories(),
+    ]);
+    return resolvePlatformCategories(platform, overrides, pcGlobal);
+  }
+
+  /**
+   * Sorted, deduped union of categories for several platforms
+   */
+  async getProwlarrCategoriesForPlatforms(platforms: string[]): Promise<number[]> {
+    if (platforms.length === 0) return this.getProwlarrCategories();
+    const lists = await Promise.all(platforms.map((p) => this.getProwlarrCategoriesForPlatform(p)));
+    // An empty list (PC with no selection) means unfiltered on its own. Only keep that when
+    // every list is empty; in a mixed union it would pull in movies, TV, etc., so it
+    // stands in for the default PC categories instead.
+    if (lists.every((l) => l.length === 0)) return [];
+    const filled = lists.map((l) => (l.length === 0 ? DEFAULT_CATEGORIES : l));
+    return [...new Set(filled.flat())].sort((a, b) => a - b);
   }
 
   /**

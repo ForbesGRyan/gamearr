@@ -20,14 +20,15 @@ export function useSearchGames(
 
 export function useManualSearchReleases(
   query: string,
-  options?: { enabled?: boolean; minLength?: number }
+  options?: { enabled?: boolean; minLength?: number; platform?: string }
 ) {
   const minLength = options?.minLength ?? 1;
   const trimmed = query.trim();
+  const platform = options?.platform;
   const enabled = (options?.enabled ?? true) && trimmed.length >= minLength;
   return useQuery({
-    queryKey: queryKeys.search.releases(trimmed),
-    queryFn: async () => unwrap(await api.manualSearchReleases(trimmed)),
+    queryKey: queryKeys.search.releases(trimmed, platform),
+    queryFn: async () => unwrap(await api.manualSearchReleases(trimmed, platform)),
     enabled,
     staleTime: 60_000,
   });

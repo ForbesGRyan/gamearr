@@ -36,7 +36,7 @@ const handler: TaskHandler = async ({ payload }) => {
 
   let bestRelease = null;
   for (const release of releases) {
-    if (await indexerService.shouldAutoGrab(release)) {
+    if (await indexerService.shouldAutoGrab(release, game)) {
       bestRelease = release;
       break;
     }

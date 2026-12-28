@@ -7,6 +7,9 @@ import { logger } from '../utils/logger';
 import type { Game } from '../db/schema';
 import type { ReleaseSearchResult } from '../integrations/prowlarr/types';
 import { detectReleaseType, type ReleaseType } from '../utils/releaseType';
+import { isOtherGame, matchGame } from '../utils/titleMatch';
+import { platformKey } from '../../shared/platform';
+import { categoriesOverlap, platformScoreAdjustment } from '../utils/releasePlatform';
 import { jobRegistry } from './JobRegistry';
 
 /**
@@ -114,8 +117,26 @@ export class RssSync {
 
       logger.info(`${isDryRun ? '[DRY-RUN] ' : ''}Found ${wantedGames.length} wanted games`);
 
-      // Get configured categories for filtering
-      const categories = await settingsService.getProwlarrCategories();
+      // Resolve categories once per distinct platform key (PC spellings share one list);
+      // build both the per-game map (rejects releases from other platforms) and the feed union
+      const categoriesByKey = new Map<string, number[]>();
+      const gameCategories = new Map<number, number[]>();
+      for (const game of wantedGames) {
+        const key = platformKey(game.platform);
+        let cats = categoriesByKey.get(key);
+        if (!cats) {
+          cats = await settingsService.getProwlarrCategoriesForPlatform(game.platform);
+          categoriesByKey.set(key, cats);
+        }
+        gameCategories.set(game.id, cats);
+      }
+      // An empty PC list means "unfiltered" (as on main), so the feed fetch must not be restricted
+      // by the other platforms' categories when any wanted game is PC
+      const pcCats = categoriesByKey.get('pc');
+      const categories =
+        pcCats && pcCats.length === 0
+          ? []
+          : [...new Set([...categoriesByKey.values()].flat())].sort((a, b) => a - b);
 
       // Fetch RSS releases from Prowlarr
       const releases = await prowlarrClient.getRssReleases({
@@ -142,7 +163,7 @@ export class RssSync {
         this.markAsProcessed(release.guid);
 
         // Try to match against each wanted game
-        const match = await this.findBestMatch(release, wantedGames);
+        const match = await this.findBestMatch(release, wantedGames, gameCategories);
 
         if (match) {
           matchCount++;
@@ -150,7 +171,7 @@ export class RssSync {
           const { game, scoredRelease } = match;
 
           // Check if it meets auto-grab criteria
-          if (await indexerService.shouldAutoGrab(scoredRelease)) {
+          if (await indexerService.shouldAutoGrab(scoredRelease, game)) {
             logger.info(
               `${isDryRun ? '[DRY-RUN] ' : ''}RSS match found: ${release.title} -> ${game.title} (score: ${scoredRelease.score})`
             );
@@ -192,7 +213,8 @@ export class RssSync {
    */
   private async findBestMatch(
     release: ReleaseSearchResult,
-    wantedGames: Game[]
+    wantedGames: Game[],
+    gameCategories: Map<number, number[]>
   ): Promise<{ game: Game; scoredRelease: ScoredRelease } | null> {
     let bestMatch: { game: Game; scoredRelease: ScoredRelease } | null = null;
     let bestScore = 0;
@@ -208,6 +230,21 @@ export class RssSync {
     }
 
     for (const game of wantedGames) {
+      // The RSS feed uses the union of all wanted platforms' categories, so a release
+      // tagged for another platform's categories must not match this game
+      if (release.categories?.length) {
+        if (platformKey(game.platform) === 'pc') {
+          // PC lists may be empty or miss generic (4000) ids, so only reject releases whose
+          // standard ids are all console. Indexer custom ids (100000+) are ignored: they often
+          // ride along with standard ones (e.g. [1000, 100030]) and say nothing about platform.
+          const standard = release.categories.filter((id) => id < 100000);
+          if (standard.length > 0 && standard.every((id) => id >= 1000 && id < 2000)) continue;
+        } else {
+          const cats = gameCategories.get(game.id);
+          if (cats?.length && !categoriesOverlap(release.categories, cats)) continue;
+        }
+      }
+
       const scoredRelease = await this.scoreReleaseForGame(release, game);
 
       // Only consider matches with positive scores and high confidence
@@ -229,7 +266,6 @@ export class RssSync {
     let matchConfidence: 'high' | 'medium' | 'low' = 'medium';
 
     const releaseTitleLower = release.title.toLowerCase();
-    const gameTitleLower = game.title.toLowerCase();
 
     // Detect release type (full, update, patch, dlc)
     const releaseType = detectReleaseType(release.title);
@@ -244,28 +280,41 @@ export class RssSync {
       logger.debug(`RSS: Applied ${updatePatchPenalty} penalty for ${releaseType} release: "${release.title}"`);
     }
 
-    // Normalize game title for matching (remove special characters, handle common patterns)
-    const normalizedGameTitle = this.normalizeTitle(gameTitleLower);
-    const normalizedReleaseTitle = this.normalizeTitle(releaseTitleLower);
+    // Platform matching - heavily penalize wrong platform releases (shared with IndexerService)
+    const platformAdj = platformScoreAdjustment(release.title, game.platform);
+    score += platformAdj.delta;
+    if (platformAdj.mismatch) {
+      logger.debug(`RSS: Platform mismatch for "${release.title}": game is ${game.platform}`);
+    }
 
-    // Title matching - check if game title is contained in release title
-    if (normalizedReleaseTitle.includes(normalizedGameTitle)) {
+    // Title matching (shared with IndexerService): full title, title without its
+    // edition suffix (releases rarely carry it, but it may also be the base game), or word overlap
+    const titleMatch = matchGame(release.title, game);
+    if (titleMatch.kind === 'full') {
       score += 50;
       matchConfidence = 'high';
+    } else if (isOtherGame(titleMatch)) {
+      // Sequel, spin-off, or the original of a wanted remaster
+      score -= 60;
+      matchConfidence = 'low';
+    } else if (titleMatch.kind === 'base') {
+      score += 30;
+    } else if (titleMatch.kind === 'extra') {
+      // Title plus other words: may be the game with an expansion, or an expansion alone
+      score += 15;
+    } else if (titleMatch.kind === 'partial' && titleMatch.ratio >= 0.8) {
+      score += 30;
+      matchConfidence = 'high';
+    } else if (titleMatch.kind === 'partial' && titleMatch.ratio >= 0.5) {
+      score += 15;
     } else {
-      // Check for partial word matches
-      const gameWords = normalizedGameTitle.split(/\s+/).filter((w) => w.length > 2);
-      const matchedWords = gameWords.filter((word) => normalizedReleaseTitle.includes(word));
+      score -= 60;
+      matchConfidence = 'low';
+    }
 
-      if (gameWords.length > 0 && matchedWords.length / gameWords.length >= 0.8) {
-        score += 30;
-        matchConfidence = 'high';
-      } else if (gameWords.length > 0 && matchedWords.length / gameWords.length >= 0.5) {
-        score += 15;
-      } else {
-        score -= 60;
-        matchConfidence = 'low';
-      }
+    // A wrong-platform release is never a confident match (applied after title matching so it sticks)
+    if (platformAdj.mismatch) {
+      matchConfidence = 'low';
     }
 
     // Year matching bonus
@@ -318,17 +367,6 @@ export class RssSync {
       matchConfidence,
       releaseType,
     };
-  }
-
-  /**
-   * Normalize a title for matching
-   */
-  private normalizeTitle(title: string): string {
-    return title
-      .replace(/['']/g, '') // Remove apostrophes
-      .replace(/[^a-z0-9\s]/g, ' ') // Replace special chars with spaces
-      .replace(/\s+/g, ' ') // Normalize whitespace
-      .trim();
   }
 
   /**

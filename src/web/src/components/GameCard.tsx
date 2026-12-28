@@ -1,6 +1,7 @@
 import { useState, memo, useCallback } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import PlatformBadge from './PlatformBadge';
 import StoreIcon, { GameStoreInfo } from './StoreIcon';
 import ConfirmModal from './ConfirmModal';
 import { EyeIcon, EyeSlashIcon, PencilIcon, TrashIcon, MagnifyingGlassIcon, GamepadIcon, RefreshIcon } from './Icons';
@@ -139,6 +140,9 @@ function GameCard({ game, onToggleMonitor, onDelete, onSearch, selected, onToggl
           )}
         </div>
 
+        {/* Platform Badge */}
+        <PlatformBadge platform={game.platform} className="absolute bottom-2 left-2 pointer-events-none" />
+
         {/* Hover Actions */}
         <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-60 transition flex items-center justify-center opacity-0 group-hover:opacity-100" role="group" aria-label={`Actions for ${game.title}`}>
           <div className="flex flex-col gap-2">
@@ -196,7 +200,6 @@ function GameCard({ game, onToggleMonitor, onDelete, onSearch, selected, onToggl
         </h3>
         <div className="flex items-center justify-between mt-1 text-xs text-gray-400">
           <span>{game.year || 'Unknown'}</span>
-          <span>{game.platform}</span>
         </div>
         {(game.stores?.length || game.store) && (
           <div className="mt-2">

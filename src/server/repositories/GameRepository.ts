@@ -25,6 +25,8 @@ const gameFields = {
   publisher: games.publisher,
   gameModes: games.gameModes,
   similarGames: games.similarGames,
+  igdbGameType: games.igdbGameType,
+  igdbVersionParent: games.igdbVersionParent,
   installedVersion: games.installedVersion,
   installedQuality: games.installedQuality,
   latestVersion: games.latestVersion,
@@ -119,6 +121,16 @@ export class GameRepository {
       .from(games)
       .where(eq(games.igdbId, igdbId));
     return results[0];
+  }
+
+  /**
+   * Get every entry (one per platform) for an IGDB ID
+   */
+  async findAllByIgdbId(igdbId: number): Promise<Game[]> {
+    return db
+      .select(gameFields)
+      .from(games)
+      .where(eq(games.igdbId, igdbId));
   }
 
   /**

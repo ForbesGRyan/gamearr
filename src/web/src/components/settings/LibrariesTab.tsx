@@ -12,6 +12,8 @@ import {
   useTestLibraryPath,
 } from '../../queries/settings';
 import { ApiError } from '../../queries/unwrap';
+import { KNOWN_PLATFORMS, pickLibraryForPlatform } from '../../../../shared/platform';
+import { useGames } from '../../queries/games';
 
 interface LibraryFormData {
   name: string;
@@ -48,6 +50,14 @@ export default function LibrariesTab() {
 
   const libraries = librariesQuery.data ?? [];
   const qbCategories = qbCategoriesQuery.data ?? [];
+
+  // Platforms of monitored games whose downloads no library would take
+  const gamesQuery = useGames();
+  const unroutedPlatforms = libraries.some((l) => l.downloadEnabled)
+    ? [...new Set((gamesQuery.data ?? []).filter((g) => g.monitored).map((g) => g.platform))]
+        .filter((p) => !pickLibraryForPlatform(libraries, p))
+        .sort()
+    : [];
   const isLoading = librariesQuery.isLoading;
   const error = librariesQuery.isError
     ? librariesQuery.error instanceof Error
@@ -198,6 +208,14 @@ export default function LibrariesTab() {
 
   return (
     <>
+      {unroutedPlatforms.length > 0 && (
+        <div className="bg-amber-900/40 border border-amber-700 rounded-lg p-4 mb-6 text-sm text-amber-200">
+          No download library takes games for: <strong>{unroutedPlatforms.join(', ')}</strong>.
+          Their downloads will not be assigned to a library. Add a library for that platform,
+          or one with no platform set as a catch-all.
+        </div>
+      )}
+
       {/* Header + About row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Header */}
@@ -269,16 +287,24 @@ export default function LibrariesTab() {
                 <label htmlFor="library-platform" className="block text-sm text-gray-400 mb-1">
                   Platform
                 </label>
-                <input
+                <select
                   id="library-platform"
-                  type="text"
                   value={formData.platform}
                   onChange={(e) => setFormData({ ...formData, platform: e.target.value })}
-                  placeholder="e.g., PC, PlayStation, Nintendo Switch"
                   className="w-full px-4 py-3 md:py-2 bg-gray-700 rounded border border-gray-600 focus:border-blue-500 focus:outline-none text-base"
-                />
+                >
+                  <option value="">Any</option>
+                  {formData.platform && !KNOWN_PLATFORMS.includes(formData.platform) && (
+                    <option value={formData.platform}>{formData.platform}</option>
+                  )}
+                  {KNOWN_PLATFORMS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  Optional tag for filtering games by platform
+                  Downloads for this platform (or its family) are routed here. Any = fallback for all platforms.
                 </p>
               </div>
             </div>

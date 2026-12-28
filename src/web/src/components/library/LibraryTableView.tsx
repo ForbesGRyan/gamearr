@@ -19,6 +19,7 @@ function SortIndicator({ dir }: { dir: false | 'asc' | 'desc' }) {
 const COLUMN_TH_CLASS: Record<string, string> = {
   select: 'w-10 px-3 py-3',
   title: 'text-left px-4 py-3 font-medium',
+  platform: 'text-left px-4 py-3 font-medium w-28',
   year: 'text-left px-4 py-3 font-medium w-20',
   rating: 'text-left px-4 py-3 font-medium w-20',
   genres: 'text-left px-4 py-3 font-medium w-40',
@@ -31,6 +32,7 @@ const COLUMN_TH_CLASS: Record<string, string> = {
 const COLUMN_TD_CLASS: Record<string, string> = {
   select: 'px-3 py-3',
   title: 'px-4 py-3',
+  platform: 'px-4 py-3',
   year: 'px-4 py-3',
   rating: 'px-4 py-3',
   genres: 'px-4 py-3',
